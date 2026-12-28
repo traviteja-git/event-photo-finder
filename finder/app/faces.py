@@ -64,12 +64,17 @@ def embed(image: bytes) -> str:
             "recognition": {"modelName": MODEL},
         }
     }
-    res = httpx.post(
-        f"{ML_URL}/predict",
-        data={"entries": json.dumps(entries)},
-        files={"image": ("selfie.jpg", image)},
-        timeout=300,  # the first call downloads the model
-    )
+    try:
+        res = httpx.post(
+            f"{ML_URL}/predict",
+            data={"entries": json.dumps(entries)},
+            files={"image": ("selfie.jpg", image)},
+            timeout=300,  # the first call downloads the model
+        )
+    except httpx.HTTPError:
+        raise SelfieError("Face search is still starting. Please try again in a minute.")
+    if res.status_code >= 500:
+        raise SelfieError("Face search is not ready yet. Please try again in a few minutes.")
     if res.status_code >= 400:
         raise SelfieError("We could not read that picture. Try a JPG or PNG photo.")
     found = res.json().get("facial-recognition", [])

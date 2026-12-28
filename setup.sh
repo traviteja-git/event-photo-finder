@@ -22,7 +22,7 @@ ask() { # ask VAR "Question" "default"
 if [[ ! -f .env ]]; then
   echo "Let's set up your gallery."
   ask PHOTOS "Folder with your photos and videos (you can drag it here)" ""
-  PHOTOS="${PHOTOS%/}"; PHOTOS="${PHOTOS//\\ / }"   # drag-and-drop escapes spaces
+  PHOTOS="${PHOTOS//\\/}"; PHOTOS="${PHOTOS%/}"   # drag-and-drop adds backslashes
   [[ -d "$PHOTOS" ]] || die "Folder not found: $PHOTOS"
   ask NAME "Gallery name" "Our Wedding"
   ask PASS "Guest passcode (8+ characters)" "$(rand 10)"

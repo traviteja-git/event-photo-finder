@@ -27,6 +27,8 @@ services:
 
   immich-machine-learning:
     image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION}
+    environment:
+      IMMICH_HOST: "0.0.0.0"            # some Docker hosts have no IPv6
     volumes:
       - model-cache:/cache
     networks: [backend]
