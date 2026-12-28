@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
 rand() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1" || true; }
-get()  { sed -n "s/^$1=//p" .env | tail -1 | sed "s/^'//; s/'$//"; }
+get()  { sed -n "s/^$1=//p" .env | tail -1 | sed "s/^'//; s/'$//; s/\\\\'/'/g"; }
+esc()  { printf '%s' "$1" | sed "s/'/\\\\'/g"; }   # for single-quoted .env values
 
 command -v docker >/dev/null || die "Install Docker Desktop first: https://docs.docker.com/get-docker/"
 docker info >/dev/null 2>&1   || die "Docker is installed but not running. Start it and try again."
@@ -15,7 +16,6 @@ ask() { # ask VAR "Question" "default"
   local reply
   read -r -p "$2${3:+ [$3]}: " reply
   reply="${reply:-$3}"
-  [[ "$reply" != *"'"* ]] || die "Please avoid the ' character."
   printf -v "$1" '%s' "$reply"
 }
 
@@ -40,9 +40,9 @@ if [[ ! -f .env ]]; then
   fi
   ( umask 077
     cat > .env <<ENV
-PHOTOS_PATH='$PHOTOS'
-GALLERY_NAME='$NAME'
-GUEST_PASSCODE='$PASS'
+PHOTOS_PATH='$(esc "$PHOTOS")'
+GALLERY_NAME='$(esc "$NAME")'
+GUEST_PASSCODE='$(esc "$PASS")'
 SHARED_ALBUMS=''
 MATCH_THRESHOLD=0.5
 COMPOSE_PROFILES=$MODE
