@@ -1,0 +1,94 @@
+# Wedding Photo Finder
+# Guests reach ONLY the "finder" service. Immich stays on your own machine (127.0.0.1).
+name: wedding-photo-finder
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION}
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: redis
+    volumes:
+      - ./data/library:/data            # thumbnails and previews (your internal disk)
+      - type: bind                      # your originals, READ-ONLY
+        source: ${PHOTOS_PATH}
+        target: /photos
+        read_only: true
+        bind:
+          create_host_path: false       # fail loudly if the drive is unplugged
+    ports:
+      - "127.0.0.1:2283:2283"
+    depends_on: [database, redis]
+    networks: [backend]
+    restart: unless-stopped
+
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION}
+    volumes:
+      - model-cache:/cache
+    networks: [backend]
+    restart: unless-stopped
+
+  redis:
+    image: docker.io/valkey/valkey:9
+    networks: [backend]
+    restart: unless-stopped
+
+  database:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    shm_size: 128mb
+    networks: [backend]
+    restart: unless-stopped
+
+  finder:
+    build: ./finder
+    environment:
+      GALLERY_NAME: ${GALLERY_NAME}
+      GUEST_PASSCODE: ${GUEST_PASSCODE}
+      SHARED_ALBUMS: ${SHARED_ALBUMS:-}
+      MATCH_THRESHOLD: ${MATCH_THRESHOLD:-0.5}
+      FINDER_DB_PASSWORD: ${FINDER_DB_PASSWORD}
+    volumes:
+      - finder-state:/state
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: [immich-server, immich-machine-learning]
+    networks: [backend, public]
+    restart: unless-stopped
+
+  # Permanent link on your own domain:  COMPOSE_PROFILES=tunnel
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    profiles: [tunnel]
+    networks: [public]                  # can see "finder" and nothing else
+    restart: unless-stopped
+
+  # Temporary random link, no domain needed:  COMPOSE_PROFILES=quick
+  quicktunnel:
+    image: docker.io/cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://finder:8080
+    profiles: [quick]
+    networks: [public]
+    restart: unless-stopped
+
+networks:
+  backend:
+  public:
+
+volumes:
+  db-data:
+  model-cache:
+  finder-state:

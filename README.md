@@ -1,1 +1,66 @@
-# event-photo-finder
+# Wedding Photo Finder
+
+**Guests open a link, take a selfie, and download the photos they are in.**
+Your photos stay on your own hard disk. Nothing is uploaded to a photo service.
+
+Built for the classic problem: a hard disk full of wedding photos and 60 relatives asking for "my pics" on WhatsApp.
+
+```
+Guest's phone ──HTTPS──> Cloudflare Tunnel ──> finder (selfie page)
+                                                 │  private Docker network
+                                                 ├─> Immich (face detection, thumbnails)
+                                                 ├─> Postgres + pgvector (face matching)
+                                                 └─> your hard disk (read-only)
+```
+
+## Quick start
+
+You need [Docker Desktop](https://docs.docker.com/get-docker/), about 8 GB of RAM for Docker,
+some free space on the computer's internal disk, and your drive plugged in.
+
+```bash
+git clone <this repository's URL>
+cd <the cloned folder>
+./setup.sh
+```
+
+The script asks for your photo folder, a gallery name, a guest passcode and how to share it.
+Choose `local` first, open http://localhost:8080, and try your own selfie.
+
+Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
+
+## What you get
+
+| | |
+|---|---|
+| Selfie search | Guest sees only the photos their face matched |
+| Downloads | Single files, or all matched photos as one ZIP |
+| Videos | Put them in an album and name it in `SHARED_ALBUMS`; every matched guest sees it |
+| Originals | Mounted **read-only**. The app cannot change or delete them |
+| Exposure | Only the selfie page is public. Immich and the database are not |
+| Cost | Free and open source. A permanent link needs your own domain |
+
+## Know the limits before you share
+
+- A selfie is **not proof of identity**. Someone who has the passcode and a clear photo of another guest
+  could search with it. Share the passcode only with invited people, and stop the app when you are done.
+- Faces are matched in **photos**, not throughout videos. Use a shared album for videos.
+- Matching is good, not perfect: side profiles, small faces and young children get missed.
+- Your computer must stay **on, awake and connected** to the drive while people use it.
+
+## Documentation
+
+- [Setup, step by step](docs/SETUP.md)
+- [Sharing over the internet](docs/CLOUDFLARE.md)
+- [Privacy and security](docs/SECURITY.md)
+- [How it works](docs/ARCHITECTURE.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Contributing](CONTRIBUTING.md)
+
+## Credits and licence
+
+The heavy lifting is done by [Immich](https://immich.app) (AGPL-3.0), run unmodified from its official images.
+The code in this repository is [MIT](LICENSE).
+
+Immich's default face model (`buffalo_l`, from InsightFace) is published for
+**non-commercial research use**. Check its terms before using this for paid work such as a photography business.

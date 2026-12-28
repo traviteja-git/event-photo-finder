@@ -1,0 +1,130 @@
+"""Guest-app tests: real Postgres + pgvector, with stand-ins for Immich and the face model.
+
+    docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg17
+    pip install -r finder/requirements.txt pytest
+    PYTHONPATH=finder pytest tests
+"""
+
+import io
+import json
+import os
+import tempfile
+import uuid
+import zipfile
+
+import psycopg
+import pytest
+
+ADMIN = os.getenv("TEST_DSN", "host=127.0.0.1 port=55432 user=postgres password=test dbname=postgres")
+STATE = os.path.join(tempfile.mkdtemp(), "config.json")
+with open(STATE, "w") as fh:
+    json.dump({"apiKey": "k"}, fh)
+os.environ.update(
+    GUEST_PASSCODE="testpass123",
+    STATE_FILE=STATE,
+    SHARED_ALBUMS="Wedding videos",
+    FINDER_DSN=ADMIN.replace("user=postgres", "user=finder").replace("password=test", "password=ro-pass"),
+)
+
+from fastapi.responses import PlainTextResponse  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import bootstrap, faces, main  # noqa: E402
+
+ALICE, BOB = [1.0] + [0.0] * 511, [0.0, 1.0] + [0.0] * 510
+IDS = {name: str(uuid.uuid4()) for name in ("alice", "alice_side", "bob", "video", "hidden", "trashed")}
+
+
+def add(db, key, emb=None, group=None, kind="IMAGE", visibility="timeline", deleted=False):
+    db.execute(
+        'INSERT INTO asset VALUES (%s, %s, %s, now(), %s, false, %s)',
+        (IDS[key], kind, "IMG.jpg", "2026-01-01" if deleted else None, visibility),
+    )
+    if emb:
+        face = uuid.uuid4()
+        db.execute('INSERT INTO asset_face VALUES (%s, %s, %s, true, NULL)', (face, IDS[key], group))
+        db.execute("INSERT INTO face_search VALUES (%s, %s::vector)", (face, json.dumps(emb)))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database():
+    with psycopg.connect(ADMIN, autocommit=True) as db:
+        db.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        db.execute("DROP TABLE IF EXISTS asset, asset_face, face_search, album, album_asset, secrets")
+        db.execute(
+            'CREATE TABLE asset (id uuid, type text, "originalFileName" text, "localDateTime" timestamptz,'
+            ' "deletedAt" timestamptz, "isOffline" bool, visibility text)'
+        )
+        db.execute(
+            'CREATE TABLE asset_face (id uuid, "assetId" uuid, "personGroupId" uuid, "isVisible" bool,'
+            ' "deletedAt" timestamptz)'
+        )
+        db.execute('CREATE TABLE face_search ("faceId" uuid, embedding vector(512))')
+        db.execute('CREATE TABLE album (id uuid, "albumName" text, "deletedAt" timestamptz)')
+        db.execute('CREATE TABLE album_asset ("albumId" uuid, "assetId" uuid)')
+        db.execute("CREATE TABLE secrets (x int)")
+        group = uuid.uuid4()
+        add(db, "alice", ALICE, group)
+        add(db, "alice_side", BOB[:2] + [1.0] + BOB[3:], group)  # far from the selfie, same person
+        add(db, "bob", BOB, uuid.uuid4())
+        add(db, "video", kind="VIDEO")
+        add(db, "hidden", ALICE, visibility="hidden")
+        add(db, "trashed", ALICE, deleted=True)
+        album = uuid.uuid4()
+        db.execute("INSERT INTO album VALUES (%s, 'Wedding videos', NULL)", (album,))
+        db.execute("INSERT INTO album_asset VALUES (%s, %s)", (album, IDS["video"]))
+    bootstrap.readonly_role(ADMIN, "ro-pass")
+    bootstrap.readonly_role(ADMIN, "ro-pass")  # must be safe to run twice
+
+
+@pytest.fixture
+def client(monkeypatch):
+    main.sessions.clear()
+    main.attempts.clear()
+    monkeypatch.setattr(faces, "embed", lambda image: json.dumps(ALICE))
+    monkeypatch.setattr(main, "proxy", lambda path, *a, **k: PlainTextResponse(path))
+    monkeypatch.setattr(main, "original_chunks", lambda asset_id, key: iter([asset_id.encode()]))
+    return TestClient(main.app)
+
+
+def enter(client):
+    assert client.post("/api/enter", data={"passcode": "testpass123"}).status_code == 200
+
+
+def selfie(client):
+    return client.post("/api/match", files={"selfie": ("me.jpg", b"x")})
+
+
+def test_nothing_without_passcode(client):
+    assert selfie(client).status_code == 401
+    assert client.get(f"/media/{IDS['alice']}/download").status_code == 401
+    assert client.get("/download-photos.zip").status_code == 401
+    assert client.post("/api/enter", data={"passcode": "wrong-guess"}).status_code == 403
+
+
+def test_passcode_guessing_is_limited(client):
+    codes = [client.post("/api/enter", data={"passcode": "nope-nope"}).status_code for _ in range(12)]
+    assert codes[-1] == 429
+
+
+def test_guest_gets_own_photos_plus_shared_album(client):
+    enter(client)
+    got = {a["id"] for a in selfie(client).json()["assets"]}
+    assert got == {IDS["alice"], IDS["alice_side"], IDS["video"]}
+    assert client.get(f"/media/{IDS['alice']}/download").status_code == 200
+    assert client.get(f"/media/{IDS['bob']}/download").status_code == 404
+    names = zipfile.ZipFile(io.BytesIO(client.get("/download-photos.zip").content)).namelist()
+    assert len(names) == len(set(names)) == 2
+
+
+def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
+    monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
+    enter(client)
+    assert selfie(client).json()["assets"] == []
+
+
+def test_database_role_cannot_read_or_write_other_things():
+    with psycopg.connect(faces.dsn(), autocommit=True) as db:
+        for query in ("SELECT * FROM secrets", "DELETE FROM asset"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                db.execute(query)
