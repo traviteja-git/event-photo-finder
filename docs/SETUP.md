@@ -13,8 +13,8 @@
 ## 2. Run the setup
 
 ```bash
-git clone <this repository's URL>
-cd <the cloned folder>
+git clone https://github.com/traviteja-git/event-photo-finder.git
+cd event-photo-finder
 ./setup.sh
 ```
 

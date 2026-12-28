@@ -19,8 +19,8 @@ You need [Docker Desktop](https://docs.docker.com/get-docker/), about 8 GB of RA
 some free space on the computer's internal disk, and your drive plugged in.
 
 ```bash
-git clone <this repository's URL>
-cd <the cloned folder>
+git clone https://github.com/traviteja-git/event-photo-finder.git
+cd event-photo-finder
 ./setup.sh
 ```
 
