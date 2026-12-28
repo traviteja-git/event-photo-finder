@@ -17,7 +17,7 @@ from . import faces
 
 IMMICH = os.getenv("IMMICH_URL", "http://immich-server:2283")
 STATE = Path(os.getenv("STATE_FILE", "/state/config.json"))
-GALLERY = os.getenv("GALLERY_NAME", "Our Wedding")
+GALLERY = os.getenv("GALLERY_NAME", "Our Event")
 PASSCODE = os.getenv("GUEST_PASSCODE", "")
 ALBUMS = [a.strip() for a in os.getenv("SHARED_ALBUMS", "").split(",") if a.strip()]
 THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.5"))

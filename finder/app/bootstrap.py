@@ -53,7 +53,7 @@ def library(client: httpx.Client) -> str:
         me = client.get("/api/users/me").raise_for_status().json()
         body = {
             "ownerId": me["id"],
-            "name": "Wedding",
+            "name": "Event",
             "importPaths": ["/photos"],
             "exclusionPatterns": ["**/._*", "**/.Trashes/**", "**/$RECYCLE.BIN/**", "**/@eaDir/**"],
         }

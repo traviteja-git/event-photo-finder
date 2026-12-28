@@ -1,9 +1,9 @@
-# Wedding Photo Finder
+# Event Photo Finder
 
 **Guests open a link, take a selfie, and download the photos they are in.**
 Your photos stay on your own hard disk. Nothing is uploaded to a photo service.
 
-Built for the classic problem: a hard disk full of wedding photos and 60 relatives asking for "my pics" on WhatsApp.
+For weddings, birthdays, reunions and office events. Built for the classic problem: a hard disk full of photos and 60 people asking for "my pics" on WhatsApp.
 
 ```
 Guest's phone ──HTTPS──> Cloudflare Tunnel ──> finder (selfie page)

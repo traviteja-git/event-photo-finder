@@ -24,7 +24,7 @@ if [[ ! -f .env ]]; then
   ask PHOTOS "Folder with your photos and videos (you can drag it here)" ""
   PHOTOS="${PHOTOS//\\/}"; PHOTOS="${PHOTOS%/}"   # drag-and-drop adds backslashes
   [[ -d "$PHOTOS" ]] || die "Folder not found: $PHOTOS"
-  ask NAME "Gallery name" "Our Wedding"
+  ask NAME "Gallery name" "Our Event"
   ask PASS "Guest passcode (8+ characters)" "$(rand 10)"
   (( ${#PASS} >= 8 )) || die "Passcode must be at least 8 characters."
   echo "How should guests reach it?"

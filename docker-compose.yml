@@ -1,6 +1,6 @@
-# Wedding Photo Finder
+# Event Photo Finder
 # Guests reach ONLY the "finder" service. Immich stays on your own machine (127.0.0.1).
-name: wedding-photo-finder
+name: event-photo-finder
 
 services:
   immich-server:

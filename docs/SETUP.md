@@ -20,8 +20,8 @@ cd <the cloned folder>
 
 | Question | Example |
 |---|---|
-| Folder with your photos | `/Volumes/MyDrive/Wedding` (drag the folder into the terminal) |
-| Gallery name | `Priya & Arjun` |
+| Folder with your photos | `/Volumes/MyDrive/Photos` (drag the folder into the terminal) |
+| Gallery name | `Priya & Arjun` or `Annual Day 2026` |
 | Passcode | Press Enter for a random one |
 | How should guests reach it | `local` for the first run |
 
@@ -63,7 +63,7 @@ Run `./setup.sh` again. Album names must match exactly.
 
 Follow [CLOUDFLARE.md](CLOUDFLARE.md), then send guests something like:
 
-> Our wedding photos are ready! Open https://photos.example.com, enter the passcode `……`,
+> Our photos are ready! Open https://photos.example.com, enter the passcode `……`,
 > take a selfie and download yours. Available until 15 January.
 
 ## 7. Keep the computer awake
