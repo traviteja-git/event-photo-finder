@@ -5,6 +5,7 @@ Start with `docker compose ps` and `docker compose logs <service>`.
 | Problem | Likely cause and fix |
 |---|---|
 | `bind source path does not exist` | Drive unplugged or renamed. Fix `PHOTOS_PATH` in `.env` |
+| macOS: `bind source path does not exist` or `mkdir /host_mnt/Volumes/...: file exists`, though Terminal can read the folder | Seen with an exFAT drive on Docker VMM. In Docker Desktop → Settings → General, set the Virtual Machine Manager to **Apple Virtualization framework** with **VirtioFS**, apply, and retry |
 | Docker cannot read `/Volumes/...` | Add it in Docker Desktop → Settings → Resources → File sharing. On macOS also allow Docker access to removable volumes |
 | Immich restarts repeatedly | Give Docker more memory |
 | "No matches" for everyone | Face jobs still running, or model not downloaded. Check `docker compose logs immich-machine-learning` |
