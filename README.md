@@ -64,3 +64,7 @@ The code in this repository is [MIT](LICENSE).
 
 Immich's default face model (`buffalo_l`, from InsightFace) is published for
 **non-commercial research use**. Check its terms before using this for paid work such as a photography business.
+
+## Author
+
+[Raviteja Tholupunoori](https://traviteja.com)
