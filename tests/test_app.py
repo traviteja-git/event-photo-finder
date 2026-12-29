@@ -307,6 +307,37 @@ def test_scanner_skips_bad_files_but_keeps_unreachable_ones(tmp_path, monkeypatc
     assert dict(store.run("SELECT asset, ok FROM done")) == {"damaged": 0, "fine": 1}
 
 
+def test_long_videos_get_a_zoomed_search_and_old_results_are_redone(tmp_path, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    picture = io.BytesIO()
+    Image.new("RGB", (640, 360)).save(picture, "JPEG")
+    frame = tmp_path / "0001.jpg"
+    frame.write_bytes(picture.getvalue())
+    calls = []
+    monkeypatch.setattr(engine, "faces", lambda image: calls.append(image) or [])
+    monkeypatch.setattr(indexer, "video_frames", lambda path, folder: [frame] * 4)
+    indexer.video_faces("short.mp4")
+    assert len(calls) == 4
+    calls.clear()
+    monkeypatch.setattr(indexer, "video_frames", lambda path, folder: [frame] * 40)
+    indexer.video_faces("dance.mp4")
+    assert len(calls) == 40 + 20 * 4
+
+    store.run("DELETE FROM progress WHERE key='scan'")
+    store.run("DELETE FROM done")
+    store.save_asset("v", engine.NAME, [], None)
+    store.save_asset("p", engine.NAME, [], 1)
+    assets = [("v", "VIDEO", ""), ("p", "IMAGE", "")]
+    indexer.recheck_old_videos(assets)
+    assert [r[0] for r in store.run("SELECT asset FROM done")] == ["p"]
+    store.save_asset("v", engine.NAME, [], None)
+    indexer.recheck_old_videos(assets)  # only once per upgrade
+    assert len(store.run("SELECT asset FROM done")) == 2
+
+
 def test_video_scanner_reads_past_the_first_frame(tmp_path, monkeypatch):
     import subprocess
 

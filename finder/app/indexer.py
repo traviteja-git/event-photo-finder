@@ -16,13 +16,15 @@ from PIL import Image
 from . import engine, faces, store
 
 FRAME_EVERY = float(os.getenv("VIDEO_FRAME_SECONDS", "3"))
-MAX_FRAMES = 120
-SAME_FACE = 0.65  # cosine similarity above which a video has already recorded this face
+MAX_FRAMES = 1200  # an hour of video at one frame every 3 seconds
+LONG_SECONDS = 60  # longer clips (dances, ceremonies) also get a zoomed search for small faces
+SAME_FACE = 0.75  # cosine similarity above which a video has already recorded this face
+SCAN = "2"  # raise this when the video search improves, so videos are searched again
 
 TODO_SQL = """
 SELECT a.id::text, a.type, a."originalPath" FROM asset a
 WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline' AND a.type IN ('IMAGE', 'VIDEO')
-ORDER BY a.type, a."localDateTime"
+ORDER BY a.type DESC, a."localDateTime"
 """
 
 
@@ -36,12 +38,12 @@ def fingerprint(path: str) -> int:
 
 def video_frames(path: str, folder: str) -> list[Path]:
     """About one frame every few seconds. Only key frames are decoded, which is far faster."""
-    pick = f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{FRAME_EVERY})',scale='min(1280,iw)':-2"
+    pick = f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{FRAME_EVERY})',scale='min(1920,iw)':-2"
     result = subprocess.run(
         [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-threads", "2", "-skip_frame", "nokey",
          "-i", path, "-an", "-vf", pick, "-fps_mode", "vfr", "-frames:v", str(MAX_FRAMES), "-q:v", "3",
          f"{folder}/%04d.jpg"],
-        capture_output=True, timeout=1800,
+        capture_output=True, timeout=7200,
     )
     frames = sorted(Path(folder).glob("*.jpg"))
     if result.returncode and not frames:
@@ -49,11 +51,31 @@ def video_frames(path: str, folder: str) -> list[Path]:
     return frames
 
 
+def zoomed(frame: bytes) -> list[bytes]:
+    """Four overlapping quarters. The face model shrinks what it is given, so far-away faces need a closer look."""
+    with Image.open(io.BytesIO(frame)) as image:
+        image = image.convert("RGB")
+        w, h = image.size
+        out = []
+        for left in (0, int(w * 0.4)):
+            for top in (0, int(h * 0.4)):
+                part = io.BytesIO()
+                image.crop((left, top, left + int(w * 0.6), top + int(h * 0.6))).save(part, "JPEG", quality=92)
+                out.append(part.getvalue())
+    return out
+
+
 def video_faces(path: str) -> list:
     kept: list[tuple[np.ndarray, float, int]] = []
     with tempfile.TemporaryDirectory() as folder:
-        for frame in video_frames(path, folder):
-            found = engine.faces(frame.read_bytes())
+        frames = video_frames(path, folder)
+        long = len(frames) * FRAME_EVERY > LONG_SECONDS
+        for number, frame in enumerate(frames):
+            picture = frame.read_bytes()
+            found = list(engine.faces(picture))
+            if long and number % 2 == 0:  # every other frame, to keep the run time reasonable
+                for part in zoomed(picture):
+                    found += engine.faces(part)
             for emb, size in found:
                 vector = np.asarray(emb, np.float32)
                 vector /= max(np.linalg.norm(vector), 1e-9)
@@ -79,10 +101,22 @@ def process(asset: str, kind: str, path: str) -> None:
     store.save_asset(asset, engine.NAME, found, phash)
 
 
+def recheck_old_videos(assets: list) -> None:
+    """After an upgrade, search videos again. Earlier results stay usable until each one is redone."""
+    if store.run("SELECT value FROM progress WHERE key='scan'") == [(SCAN,)]:
+        return
+    for asset, kind, _ in assets:
+        if kind == "VIDEO":
+            store.run("DELETE FROM done WHERE asset=? AND engine=?", (asset, engine.NAME))
+    store.run("INSERT OR REPLACE INTO progress VALUES ('scan', ?)", (SCAN,))
+
+
 def one_pass() -> int:
     """Index everything new. Returns how many files were handled."""
     with psycopg.connect(faces.dsn()) as db:
         assets = db.execute(TODO_SQL).fetchall()
+    if assets:
+        recheck_old_videos(assets)
     done = {r[0] for r in store.run("SELECT asset FROM done WHERE engine=?", (engine.NAME,))}
     todo = [a for a in assets if a[0] not in done]
     handled = waiting = 0

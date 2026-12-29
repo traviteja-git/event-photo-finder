@@ -109,6 +109,7 @@ folder itself still means editing `PHOTOS_PATH` in `.env` and running `./setup.s
 ## Looking inside videos
 
 The `indexer` service takes about one frame every few seconds from each video and records the faces it sees.
+Clips over a minute, such as dances, are also searched in zoomed sections to catch small faces.
 On a large library this takes many hours; it can be stopped and resumes where it left off. Until a video has
 been processed, only its cover frame is matched.
 
