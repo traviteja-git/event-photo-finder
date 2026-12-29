@@ -17,7 +17,8 @@
 2. It finds indexed faces within `MATCH_THRESHOLD` cosine distance of that embedding.
 3. It expands to every photo in the same face groups, which catches side angles the selfie alone would miss.
 4. It adds the `SHARED_ALBUMS`, and remembers this list for the guest's session.
-5. Every thumbnail and download is checked against that list, then streamed from Immich.
+5. The page shows 60 items at a time, grouped by the top-level folder each file is in.
+6. Every thumbnail and download is checked against that list, then streamed from Immich.
 
 If nothing matches, the guest gets nothing, shared albums included.
 

@@ -32,7 +32,7 @@ WHERE {VISIBLE} AND f."personGroupId" IN (SELECT "personGroupId" FROM hits)
 """
 
 ASSETS_SQL = """
-SELECT a.id::text, a.type, a."originalFileName"
+SELECT a.id::text, a.type, a."originalFileName", a."originalPath"
 FROM asset a
 WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline'
   AND (
@@ -44,6 +44,12 @@ WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline'
   )
 ORDER BY a."localDateTime", a."originalFileName"
 """
+
+
+def event_of(path: str) -> str:
+    """The first folder inside your photo folder, e.g. /photos/02_Haldi/cam1/a.jpg -> 02_Haldi."""
+    parts = path.removeprefix("/photos/").split("/")
+    return parts[0].strip() if len(parts) > 1 else "Other"
 
 
 class SelfieError(Exception):
@@ -94,4 +100,4 @@ def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> l
         if not ids:
             return []
         rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums})
-        return [{"id": i, "video": t == "VIDEO", "name": n} for i, t, n in rows]
+        return [{"id": i, "video": t == "VIDEO", "name": n, "event": event_of(path)} for i, t, n, path in rows]

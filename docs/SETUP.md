@@ -38,6 +38,9 @@ facial recognition are all at zero. How long this takes depends on your computer
 When it finishes, open **Administration → Job Queues** and run **Facial Recognition** for *missing* items once more.
 This picks up faces that were too early to be grouped.
 
+> **Event tabs** come from the folders directly inside your photo folder, such as `01_Engagement`
+> and `02_Haldi`. Files that are not in a folder appear under **Other**.
+
 ## 4. Test with your own face
 
 Open http://localhost:8080, enter the passcode, take a selfie.

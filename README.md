@@ -34,7 +34,9 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
 | | |
 |---|---|
 | Selfie search | Guest sees only the photos their face matched |
-| Downloads | Single files, or all matched photos as one ZIP |
+| Events | One tab for each top-level folder in your photo folder; photos and videos listed separately |
+| Viewing | Tap to see a photo full screen or play a video before downloading |
+| Downloads | Single files, or ZIPs of up to 200 photos each |
 | Videos | Put them in an album and name it in `SHARED_ALBUMS`; every matched guest sees it |
 | Originals | Mounted **read-only**. The app cannot change or delete them |
 | Exposure | Only the selfie page is public. Immich and the database are not |

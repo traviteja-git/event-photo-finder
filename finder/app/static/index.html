@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Find your photos</title>
+<link rel="icon" href="data:,">
 <style>
   :root { color-scheme: light dark; --accent: #a3265a; }
   * { box-sizing: border-box; }
@@ -19,6 +20,22 @@
   figure { margin: 0; position: relative; }
   figure img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
   figcaption a { color: inherit; font-size: .9rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chips button { width: auto; margin: 0; padding: 8px 14px; border-radius: 99px; background: transparent;
+    color: inherit; border: 1px solid #8886; }
+  .chips button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #zips a { display: inline-block; margin: 12px 12px 0 0; color: inherit; }
+  figure > button { all: unset; cursor: pointer; display: block; width: 100%; position: relative; }
+  figure > button:focus-visible { outline: 3px solid var(--accent); }
+  .play { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; border-radius: 99px;
+    background: #000a; color: #fff; display: grid; place-items: center; }
+  dialog { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0; padding: 12px;
+    border: 0; background: #000; color: #fff; }
+  dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+  #stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+  #stage > * { max-width: 100%; max-height: 100%; min-height: 0; }
+  dialog nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
+  dialog nav button, dialog nav .button { width: auto; margin: 0; padding: 10px 16px; }
   [hidden] { display: none !important; }
   small { opacity: .75; }
 </style>
@@ -45,9 +62,22 @@
   <p id="status" role="status"></p>
 
   <section id="results" hidden>
-    <a class="button" href="download-photos.zip">Download all my photos (ZIP)</a>
+    <div id="events" class="chips" role="group" aria-label="Event"></div>
+    <div id="kinds" class="chips" role="group" aria-label="Photos or videos"></div>
+    <div id="zips"></div>
     <div id="grid"></div>
+    <button id="more" type="button" hidden>Load more</button>
   </section>
+
+  <dialog id="viewer" aria-label="Viewer">
+    <div id="stage"></div>
+    <nav>
+      <button id="prev" type="button" aria-label="Previous">‹</button>
+      <a id="save" class="button">Download</a>
+      <button id="next" type="button" aria-label="Next">›</button>
+      <button id="close" type="button">Close</button>
+    </nav>
+  </dialog>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -71,6 +101,8 @@ $('enter').addEventListener('submit', async e => {
   } catch (err) { say(err.message); }
 });
 
+let events = [], partSize = 200, chosen = null, video = false, view = 0;
+
 $('selfie').addEventListener('change', async e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -79,29 +111,125 @@ $('selfie').addEventListener('change', async e => {
   $('results').hidden = true;
   say('Searching… this can take a few seconds.');
   try {
-    const { assets } = await post('api/match', body);
-    $('grid').replaceChildren(...assets.map(card));
-    $('results').hidden = !assets.length;
-    say(assets.length ? `Found ${assets.length} item(s).`
-                      : 'No matches. Try another selfie, facing the camera in good light.');
+    const data = await post('api/match', body);
+    events = data.events; partSize = data.zipPartSize; chosen = null;
+    const photos = sum(events, 'photos'), videos = sum(events, 'videos');
+    video = !photos && videos > 0;
+    $('results').hidden = !(photos + videos);
+    say(photos + videos ? `Found ${photos} photo(s) and ${videos} video(s).`
+                        : 'No matches. Try another selfie, facing the camera in good light.');
+    if (photos + videos) await show();
   } catch (err) { say(err.message); }
   e.target.value = '';
 });
 
+const sum = (list, key) => list.reduce((n, item) => n + item[key], 0);
+
+function chip(label, pressed, pick) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', pressed);
+  b.onclick = () => { pick(); show().catch(err => say(err.message)); };
+  return b;
+}
+
+function params(extra) {
+  const p = new URLSearchParams(extra);
+  if (chosen !== null) p.set('event', chosen);
+  return p;
+}
+
+// Redraw the tabs, ZIP links and first page for the chosen event and kind.
+async function show() {
+  const scope = chosen === null ? events : events.filter(e => e.name === chosen);
+  $('events').replaceChildren(
+    chip('All', chosen === null, () => { chosen = null; }),
+    ...events.map(e => chip(e.name.replaceAll('_', ' '), chosen === e.name, () => { chosen = e.name; })));
+  $('kinds').replaceChildren(
+    chip(`Photos (${sum(scope, 'photos')})`, !video, () => { video = false; }),
+    chip(`Videos (${sum(scope, 'videos')})`, video, () => { video = true; }));
+
+  const parts = video ? 0 : Math.ceil(sum(scope, 'photos') / partSize);
+  $('zips').replaceChildren(...Array.from({ length: parts }, (_, i) => {
+    const a = document.createElement('a');
+    a.href = `download-photos.zip?${params({ part: i + 1 })}`;
+    a.textContent = parts === 1 ? 'Download these as ZIP' : `ZIP part ${i + 1} of ${parts}`;
+    return a;
+  }));
+  $('grid').replaceChildren();
+  $('more').hidden = true;
+  view += 1;
+  await loadMore();
+}
+
+async function loadMore() {
+  const mine = view;
+  $('more').disabled = true;
+  const res = await fetch(`api/assets?${params({ video, offset: $('grid').childElementCount })}`);
+  if (mine !== view) return;  // the guest switched tabs while this was loading
+  $('more').disabled = false;
+  if (res.status === 401) { $('gate').hidden = false; $('finder').hidden = true; $('results').hidden = true; }
+  if (!res.ok) throw new Error('Could not load more. Please try again.');
+  const { total, assets } = await res.json();
+  if (mine !== view) return;
+  $('grid').append(...assets.map(card));
+  $('more').hidden = $('grid').childElementCount >= total;
+}
+
+$('more').addEventListener('click', () => loadMore().catch(err => { $('more').disabled = false; say(err.message); }));
+
+let shown = null;  // the card open in the viewer
+
+function open_(fig) {
+  shown = fig;
+  const a = fig.asset;
+  let media;
+  if (a.video) {
+    media = document.createElement('video');
+    media.controls = media.autoplay = media.playsInline = true;
+    media.poster = `media/${a.id}/preview`;
+    media.src = `media/${a.id}/play`;
+    media.onerror = () => { media.replaceWith(Object.assign(document.createElement('p'),
+      { textContent: 'This phone cannot play this video. Download it instead.' })); };
+  } else {
+    media = document.createElement('img');
+    media.src = `media/${a.id}/preview`; media.alt = a.name;
+  }
+  clearStage();
+  $('stage').append(media);
+  $('save').href = `media/${a.id}/download`;
+  $('prev').disabled = !fig.previousElementSibling;
+  $('next').disabled = !fig.nextElementSibling;
+  if (!$('viewer').open) $('viewer').showModal();
+}
+
+// Removing a video element does not stop its download, so unload it first.
+function clearStage() {
+  const video = $('stage').querySelector('video');
+  if (video) { video.onerror = null; video.pause(); video.removeAttribute('src'); video.load(); }
+  $('stage').replaceChildren();
+}
+
+$('prev').onclick = () => open_(shown.previousElementSibling);
+$('next').onclick = () => open_(shown.nextElementSibling);
+$('close').onclick = () => $('viewer').close();
+$('viewer').addEventListener('close', clearStage);
+
 function card(a) {
   const fig = document.createElement('figure');
-  const open = document.createElement('a');
-  open.href = `media/${a.id}/${a.video ? 'download' : 'preview'}`;
-  if (!a.video) open.target = '_blank';
+  fig.asset = a;
+  const view = document.createElement('button');
+  view.type = 'button'; view.setAttribute('aria-label', `View ${a.name}`);
+  view.onclick = () => open_(fig);
   const img = document.createElement('img');
   img.src = `media/${a.id}/thumb`; img.alt = a.name; img.loading = 'lazy';
-  open.append(img);
+  view.append(img);
+  if (a.video) view.append(Object.assign(document.createElement('span'), { className: 'play', textContent: '▶' }));
   const cap = document.createElement('figcaption');
   const link = document.createElement('a');
   link.href = `media/${a.id}/download`;
-  link.textContent = a.video ? '▶ Download video' : 'Download';
+  link.textContent = 'Download';
   cap.append(link);
-  fig.append(open, cap);
+  fig.append(view, cap);
   return fig;
 }
 </script>

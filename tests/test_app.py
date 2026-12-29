@@ -35,10 +35,10 @@ ALICE, BOB = [1.0] + [0.0] * 511, [0.0, 1.0] + [0.0] * 510
 IDS = {name: str(uuid.uuid4()) for name in ("alice", "alice_side", "bob", "video", "hidden", "trashed")}
 
 
-def add(db, key, emb=None, group=None, kind="IMAGE", visibility="timeline", deleted=False):
+def add(db, key, emb=None, group=None, kind="IMAGE", visibility="timeline", deleted=False, path="/photos/IMG.jpg"):
     db.execute(
-        'INSERT INTO asset VALUES (%s, %s, %s, now(), %s, false, %s)',
-        (IDS[key], kind, "IMG.jpg", "2026-01-01" if deleted else None, visibility),
+        'INSERT INTO asset VALUES (%s, %s, %s, now(), %s, false, %s, %s)',
+        (IDS[key], kind, "IMG.jpg", "2026-01-01" if deleted else None, visibility, path),
     )
     if emb:
         face = uuid.uuid4()
@@ -53,7 +53,7 @@ def database():
         db.execute("DROP TABLE IF EXISTS asset, asset_face, face_search, album, album_asset, secrets")
         db.execute(
             'CREATE TABLE asset (id uuid, type text, "originalFileName" text, "localDateTime" timestamptz,'
-            ' "deletedAt" timestamptz, "isOffline" bool, visibility text)'
+            ' "deletedAt" timestamptz, "isOffline" bool, visibility text, "originalPath" text)'
         )
         db.execute(
             'CREATE TABLE asset_face (id uuid, "assetId" uuid, "personGroupId" uuid, "isVisible" bool,'
@@ -64,10 +64,10 @@ def database():
         db.execute('CREATE TABLE album_asset ("albumId" uuid, "assetId" uuid)')
         db.execute("CREATE TABLE secrets (x int)")
         group = uuid.uuid4()
-        add(db, "alice", ALICE, group)
+        add(db, "alice", ALICE, group, path="/photos/01_Haldi /cam/IMG.jpg")
         add(db, "alice_side", BOB[:2] + [1.0] + BOB[3:], group)  # far from the selfie, same person
         add(db, "bob", BOB, uuid.uuid4())
-        add(db, "video", kind="VIDEO")
+        add(db, "video", kind="VIDEO", path="/photos/02_Reception/C1.MP4")
         add(db, "hidden", ALICE, visibility="hidden")
         add(db, "trashed", ALICE, deleted=True)
         album = uuid.uuid4()
@@ -99,6 +99,7 @@ def test_nothing_without_passcode(client):
     assert selfie(client).status_code == 401
     assert client.get(f"/media/{IDS['alice']}/download").status_code == 401
     assert client.get("/download-photos.zip").status_code == 401
+    assert client.get("/api/assets").status_code == 401
     assert client.post("/api/enter", data={"passcode": "wrong-guess"}).status_code == 403
 
 
@@ -107,20 +108,49 @@ def test_passcode_guessing_is_limited(client):
     assert codes[-1] == 429
 
 
+def listing(client, **query):
+    return client.get("/api/assets", params=query).json()
+
+
+def zip_names(client, **query):
+    return zipfile.ZipFile(io.BytesIO(client.get("/download-photos.zip", params=query).content)).namelist()
+
+
 def test_guest_gets_own_photos_plus_shared_album(client):
     enter(client)
-    got = {a["id"] for a in selfie(client).json()["assets"]}
+    assert selfie(client).json()["events"] == [
+        {"name": "01_Haldi", "photos": 1, "videos": 0},
+        {"name": "02_Reception", "photos": 0, "videos": 1},
+        {"name": "Other", "photos": 1, "videos": 0},
+    ]
+    got = {a["id"] for kind in (False, True) for a in listing(client, video=kind)["assets"]}
     assert got == {IDS["alice"], IDS["alice_side"], IDS["video"]}
+    assert [a["id"] for a in listing(client, event="01_Haldi")["assets"]] == [IDS["alice"]]
     assert client.get(f"/media/{IDS['alice']}/download").status_code == 200
     assert client.get(f"/media/{IDS['bob']}/download").status_code == 404
-    names = zipfile.ZipFile(io.BytesIO(client.get("/download-photos.zip").content)).namelist()
+    assert client.get(f"/media/{IDS['video']}/play").text.endswith("/video/playback")
+    assert client.get(f"/media/{IDS['alice']}/play").status_code == 404
+    names = zip_names(client)
     assert len(names) == len(set(names)) == 2
+    assert len(zip_names(client, event="01_Haldi")) == 1
+
+
+def test_pages_and_zip_parts(client, monkeypatch):
+    monkeypatch.setattr(main, "PAGE_SIZE", 1)
+    monkeypatch.setattr(main, "ZIP_PART_SIZE", 1)
+    enter(client)
+    selfie(client)
+    first, second = listing(client), listing(client, offset=1)
+    assert first["total"] == 2 and first["assets"][0]["id"] != second["assets"][0]["id"]
+    assert len(zip_names(client, part=1)) == len(zip_names(client, part=2)) == 1
+    for part in (0, 3):
+        assert client.get("/download-photos.zip", params={"part": part}).status_code == 404
 
 
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)
-    assert selfie(client).json()["assets"] == []
+    assert selfie(client).json()["events"] == []
 
 
 def test_database_role_cannot_read_or_write_other_things():

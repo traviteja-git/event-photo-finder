@@ -24,6 +24,8 @@ THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.5"))
 STATIC = Path(__file__).parent / "static"
 SESSION_SECONDS = 12 * 3600
 MAX_SELFIE = 15 * 1024 * 1024
+PAGE_SIZE = 60
+ZIP_PART_SIZE = 200  # photos per ZIP, so one download stays manageable on a phone
 
 if len(PASSCODE) < 8:
     raise SystemExit("GUEST_PASSCODE must be at least 8 characters")
@@ -110,7 +112,26 @@ def match(request: Request, selfie: UploadFile = File(), sid: str | None = Cooki
     except faces.SelfieError as err:
         raise HTTPException(422, str(err))
     current["assets"] = {a["id"]: a for a in found}
-    return {"assets": found}
+    events: dict[str, dict] = {}
+    for a in found:
+        row = events.setdefault(a["event"], {"name": a["event"], "photos": 0, "videos": 0})
+        row["videos" if a["video"] else "photos"] += 1
+    return {"events": sorted(events.values(), key=lambda e: e["name"].lower()), "zipPartSize": ZIP_PART_SIZE}
+
+
+def selection(sid: str | None, event: str | None, video: bool) -> list[dict]:
+    """This guest's matched files of one kind, optionally from one event."""
+    return [
+        a for a in session(sid)["assets"].values()
+        if a["video"] == video and (event is None or a["event"] == event)
+    ]
+
+
+@app.get("/api/assets")
+def assets(event: str | None = None, video: bool = False, offset: int = 0, sid: str | None = Cookie(None)):
+    chosen = selection(sid, event, video)
+    start = max(offset, 0)
+    return {"total": len(chosen), "assets": chosen[start : start + PAGE_SIZE]}
 
 
 def proxy(path: str, request: Request, filename: str | None = None) -> StreamingResponse:
@@ -152,6 +173,14 @@ def preview(asset_id: str, request: Request, sid: str | None = Cookie(None)):
     return proxy(f"/api/assets/{asset_id}/thumbnail?size=preview", request)
 
 
+@app.get("/media/{asset_id}/play")
+def play(asset_id: str, request: Request, sid: str | None = Cookie(None)):
+    """Stream a video for watching in the page. Range requests let the guest seek."""
+    if not allowed(sid, asset_id)["video"]:
+        raise HTTPException(404, "Not a video")
+    return proxy(f"/api/assets/{asset_id}/video/playback", request)
+
+
 @app.get("/media/{asset_id}/download")
 def download(asset_id: str, request: Request, sid: str | None = Cookie(None)):
     asset = allowed(sid, asset_id)
@@ -166,8 +195,9 @@ def original_chunks(asset_id: str, key: str):
 
 
 @app.get("/download-photos.zip")
-def download_all(sid: str | None = Cookie(None)):
-    photos = [a for a in session(sid)["assets"].values() if not a["video"]]
+def download_photos(event: str | None = None, part: int = 1, sid: str | None = Cookie(None)):
+    start = (part - 1) * ZIP_PART_SIZE
+    photos = selection(sid, event, False)[start : start + ZIP_PART_SIZE] if part > 0 else []
     if not photos:
         raise HTTPException(404, "No photos to download")
     archive, key = ZipStream(), api_key()  # stored, not compressed: JPEGs do not shrink
@@ -178,5 +208,6 @@ def download_all(sid: str | None = Cookie(None)):
             name = f"{number}_{name}"
         used.add(name)
         archive.add(original_chunks(asset["id"], key), name)
-    headers = {"content-disposition": 'attachment; filename="my-photos.zip"'}
+    label = "".join(c for c in (event or "all") if c.isascii() and (c.isalnum() or c in "_-")) or "event"
+    headers = {"content-disposition": f'attachment; filename="my-photos-{label}-part{part}.zip"'}
     return StreamingResponse(iter(archive), media_type="application/zip", headers=headers)
