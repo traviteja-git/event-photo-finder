@@ -205,9 +205,12 @@ fetch('api/results').then(async res => {
 
 const sum = (list, key) => list.reduce((n, item) => n + item[key], 0);
 
-function chip(label, pressed, pick) {
+// "04_1_Pelli Koduku" is shown as "Pelli Koduku". The numbers still decide the order of the tabs.
+const label = folder => folder.replace(/^(\d{1,2}[_. -]+)+/, '').replaceAll('_', ' ').trim() || folder;
+
+function chip(text, pressed, pick) {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', pressed);
+  b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', pressed);
   b.onclick = () => { pick(); show().catch(err => say(err.message, true)); };
   return b;
 }
@@ -223,7 +226,7 @@ async function show() {
   const scope = chosen === null ? events : events.filter(e => e.name === chosen);
   $('events').replaceChildren(
     chip('All', chosen === null, () => { chosen = null; }),
-    ...events.map(e => chip(e.name.replaceAll('_', ' '), chosen === e.name, () => { chosen = e.name; })));
+    ...events.map(e => chip(label(e.name), chosen === e.name, () => { chosen = e.name; })));
   $('kinds').replaceChildren(
     chip(`Photos (${sum(scope, 'photos')})`, !video, () => { video = false; }),
     chip(`Videos (${sum(scope, 'videos')})`, video, () => { video = true; }));
