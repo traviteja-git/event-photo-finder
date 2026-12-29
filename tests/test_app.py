@@ -351,6 +351,16 @@ def test_largest_videos_are_searched_first(tmp_path):
     assert [a[0] for a in indexer.queue(todo)] == ["big", "small", "gone", "photo"]
 
 
+def test_chosen_events_are_searched_first(tmp_path, monkeypatch):
+    for name, size in (("haldi", 9), ("sangeeth", 1), ("wedding", 99)):
+        (tmp_path / name).write_bytes(b"x" * size)
+    monkeypatch.setattr(faces, "event_of", lambda path: path.rsplit("/", 1)[-1])
+    store.save_settings({"first": ["Sangeeth", "Haldi"]})
+    todo = [(n, "VIDEO", str(tmp_path / n), None) for n in ("wedding", "haldi", "sangeeth")]
+    assert [a[0] for a in indexer.queue(todo)] == ["sangeeth", "haldi", "wedding"]
+    store.SETTINGS.unlink()
+
+
 def test_video_scanner_reads_past_the_first_frame(tmp_path, monkeypatch):
     import subprocess
 

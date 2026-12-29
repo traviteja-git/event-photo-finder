@@ -104,7 +104,7 @@ def save(values: dict):  # JSON only, so another website cannot post it without 
         saved["passcode"] = passcode
     default = engine.default_distance() if engine.NAME == "opencv" else float(os.getenv("MATCH_THRESHOLD", "0.5"))
     # Keep the other model's strictness; store this one only if it differs from the default.
-    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k == "splits"}
+    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k in ("splits", "first")}
     saved.pop(f"threshold_{engine.NAME}", None)
     if abs(threshold - default) > 0.001:
         saved[f"threshold_{engine.NAME}"] = threshold

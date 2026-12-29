@@ -22,7 +22,7 @@ SAME_FACE = 0.75  # cosine similarity above which a video has already recorded t
 SCAN = "2"  # raise this when the video search improves, so videos are searched again
 
 TODO_SQL = """
-SELECT a.id::text, a.type, a."originalPath" FROM asset a
+SELECT a.id::text, a.type, a."originalPath", a."localDateTime" FROM asset a
 WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline' AND a.type IN ('IMAGE', 'VIDEO')
 ORDER BY a.type DESC, a."localDateTime"
 """
@@ -105,19 +105,24 @@ def recheck_old_videos(assets: list) -> None:
     """After an upgrade, search videos again. Earlier results stay usable until each one is redone."""
     if store.run("SELECT value FROM progress WHERE key='scan'") == [(SCAN,)]:
         return
-    for asset, kind, _ in assets:
+    for asset, kind, *_ in assets:
         if kind == "VIDEO":
             store.run("DELETE FROM done WHERE asset=? AND engine=?", (asset, engine.NAME))
     store.run("INSERT OR REPLACE INTO progress VALUES ('scan', ?)", (SCAN,))
 
 
 def queue(todo: list) -> list:
-    """Videos before photos, and the largest videos first: full dances and ceremonies are what guests look for."""
+    """Videos before photos. Events named in the `first` setting lead, then the largest videos: full dances
+    and ceremonies are what guests look for."""
+    first = [word.lower() for word in store.settings().get("first", [])]
+
     def order(asset):
-        _, kind, path = asset
+        _, kind, path, *taken = asset
         if kind != "VIDEO":
-            return (1, 0)
-        return (0, -os.path.getsize(path) if os.path.exists(path) else 0)
+            return (1, 0, 0)
+        event = faces.split_event(faces.event_of(path), taken[0] if taken else None, True).lower()
+        rank = next((n for n, word in enumerate(first) if word in event), len(first))
+        return (0, rank, -os.path.getsize(path) if os.path.exists(path) else 0)
 
     return sorted(todo, key=order)  # stable, so photos keep their date order
 
@@ -131,7 +136,7 @@ def one_pass() -> int:
     done = {r[0] for r in store.run("SELECT asset FROM done WHERE engine=?", (engine.NAME,))}
     todo = queue([a for a in assets if a[0] not in done])
     handled = waiting = 0
-    for asset, kind, path in todo:
+    for asset, kind, path, *_ in todo:
         if faces.event_of(path).lower() == "hide":
             continue
         if not os.path.exists(path):  # drive unplugged: try again on the next pass, do not give up on the file
