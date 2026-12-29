@@ -3,11 +3,9 @@
 import json
 import os
 
-import httpx
 import psycopg
 
-ML_URL = os.getenv("ML_URL", "http://immich-machine-learning:3003")
-MODEL = os.getenv("FACE_MODEL", "buffalo_l")  # must match Immich's facial recognition model
+from . import engine, store
 
 # Faces on photos a guest is allowed to see: not deleted, hidden, locked or archived.
 VISIBLE = """
@@ -32,7 +30,7 @@ WHERE {VISIBLE} AND f."personGroupId" IN (SELECT "personGroupId" FROM hits)
 """
 
 ASSETS_SQL = """
-SELECT a.id::text, a.type, a."originalFileName", a."originalPath"
+SELECT a.id::text, a.type, a."originalFileName", a."originalPath", a."localDateTime"
 FROM asset a
 WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline'
   AND (
@@ -44,6 +42,23 @@ WHERE a."deletedAt" IS NULL AND NOT a."isOffline" AND a.visibility = 'timeline'
   )
 ORDER BY a."localDateTime", a."originalFileName"
 """
+
+
+# For "best shots": how big the matched face is, and how many faces share the picture.
+SCORE_SQL = """
+SELECT f."assetId"::text, count(*),
+       max((f."boundingBoxX2" - f."boundingBoxX1")::float * (f."boundingBoxY2" - f."boundingBoxY1")
+           / nullif(f."imageWidth"::float * f."imageHeight", 0))
+         FILTER (WHERE (s.embedding <=> %(emb)s::vector) <= %(max)s + 0.15)
+FROM asset_face f JOIN face_search s ON s."faceId" = f.id
+WHERE f."assetId" = ANY(%(ids)s::uuid[]) AND f."deletedAt" IS NULL AND f."isVisible"
+GROUP BY 1
+"""
+
+
+def score(size: float | None, count: int) -> float:
+    """Higher for a large, clear face in a picture shared with few others."""
+    return round(max(size or 0, 0) ** 0.5 / max(count, 1) ** 0.5, 5)
 
 
 def load_event_map(file: str) -> list[tuple[list[str], str]]:
@@ -65,10 +80,16 @@ def load_event_map(file: str) -> list[tuple[list[str], str]]:
 EVENT_MAP = load_event_map(os.getenv("EVENT_MAP_FILE", "/config/event-map.txt"))
 
 
+def rules() -> list[tuple[list[str], str]]:
+    """Folder rules from the setup page, then event-map.txt. The most specific folder wins."""
+    saved = [(folder.split("/"), event) for folder, event in store.settings().get("folders", {}).items()]
+    return sorted(saved + EVENT_MAP, key=lambda rule: -len(rule[0]))
+
+
 def event_of(path: str) -> str:
     """The mapped event, else the first folder inside your photo folder: /photos/02_Haldi/a.jpg -> 02_Haldi."""
     folders = [p.strip() for p in path.removeprefix("/photos/").split("/")[:-1]]
-    for parts, event in EVENT_MAP:
+    for parts, event in rules():
         if folders[: len(parts)] == parts:
             return event
     return folders[0] if folders else "Others"
@@ -84,43 +105,46 @@ def dsn() -> str:
     )
 
 
+def threshold(default: float) -> float:
+    saved = store.settings().get(f"threshold_{engine.NAME}")
+    return float(saved) if saved else (engine.default_distance() if engine.NAME == "opencv" else default)
+
+
 def embed(image: bytes) -> str:
-    """Ask Immich's ML service for the face in the selfie. The image is never written to disk."""
-    entries = {
-        "facial-recognition": {
-            "detection": {"modelName": MODEL, "options": {"minScore": 0.7}},
-            "recognition": {"modelName": MODEL},
-        }
-    }
+    """The face in the selfie, as numbers. The image is never written to disk."""
     try:
-        res = httpx.post(
-            f"{ML_URL}/predict",
-            data={"entries": json.dumps(entries)},
-            files={"image": ("selfie.jpg", image)},
-            timeout=300,  # the first call downloads the model
-        )
-    except httpx.HTTPError:
-        raise SelfieError("Face search is still starting. Please try again in a minute.")
-    if res.status_code >= 500:
-        raise SelfieError("Face search is not ready yet. Please try again in a few minutes.")
-    if res.status_code >= 400:
+        found = engine.faces(image)
+    except engine.Unavailable as err:
+        raise SelfieError(str(err))
+    except engine.BadImage:
         raise SelfieError("We could not read that picture. Try a JPG or PNG photo.")
-    found = res.json().get("facial-recognition", [])
     if not found:
         raise SelfieError("No face found. Face the camera in good light and try again.")
     if len(found) > 1:
         raise SelfieError("More than one face found. Please take a picture of only yourself.")
-    emb = found[0]["embedding"]
-    return emb if isinstance(emb, str) else json.dumps(emb)
+    return json.dumps(found[0][0])
 
 
 def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> list[dict]:
+    if not embedding:
+        return []
+    vector = json.loads(embedding)
+    own = store.search(engine.NAME, vector, threshold)  # faces inside videos (and photos, for opencv)
+    scores = {asset: score(*seen) for asset, seen in own.items()}
     with psycopg.connect(dsn()) as db:
-        ids: list = []
-        if embedding:
-            ids = [r[0] for r in db.execute(MATCH_SQL, {"emb": embedding, "max": threshold})]
+        ids = list(own)
+        if engine.NAME == "immich":
+            args = {"emb": embedding, "max": threshold}
+            ids = list({str(r[0]) for r in db.execute(MATCH_SQL, args)} | set(ids))
+            for asset, count, size in db.execute(SCORE_SQL, args | {"ids": ids}):
+                scores[asset] = score(size, count)
         if not ids:
             return []
-        rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums})
-        found = [{"id": i, "video": t == "VIDEO", "name": n, "event": event_of(path)} for i, t, n, path in rows]
-        return [a for a in found if a["event"].lower() != "hide"]  # hidden folders never reach a guest
+        rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums}).fetchall()
+    hashed = store.hashes([r[0] for r in rows])
+    found = [
+        {"id": i, "video": kind == "VIDEO", "name": name, "event": event_of(path),
+         "time": taken.timestamp() if taken else 0, "score": scores.get(i, 0), "hash": hashed.get(i)}
+        for i, kind, name, path, taken in rows
+    ]
+    return [a for a in found if a["event"].lower() != "hide"]  # hidden folders never reach a guest

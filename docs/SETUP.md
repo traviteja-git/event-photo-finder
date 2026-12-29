@@ -88,3 +88,33 @@ docker compose down -v && rm -rf data .env   # remove everything this tool creat
 ```
 
 Run stop commands **before** unplugging the drive. None of these touch your original photos.
+
+## Every day
+
+```bash
+./photos.sh start    # start everything; on a Mac it also stops the computer sleeping
+./photos.sh status   # what is running, the guest link, indexing progress
+./photos.sh stop     # stop; settings and index are kept
+```
+
+On a Mac you can double-click `Start.command`, `Status.command` and `Stop.command` instead. On the very first
+start they ask for your photo folder in a window. Docker Desktop must already be installed and running.
+
+## Your page: http://localhost:8081
+
+Opens only on the computer running the gallery. Change the gallery name, passcode and match strictness, move
+folders under events or hide them, watch indexing and see who searched and downloaded. Changing the photo
+folder itself still means editing `PHOTOS_PATH` in `.env` and running `./setup.sh`.
+
+## Looking inside videos
+
+The `indexer` service takes about one frame every few seconds from each video and records the faces it sees.
+On a large library this takes many hours; it can be stopped and resumes where it left off. Until a video has
+been processed, only its cover frame is matched.
+
+## Using the gallery commercially
+
+Immich's face model is licensed for non-commercial research only. Set `FACE_ENGINE=opencv` in `.env` and run
+`./setup.sh` to use OpenCV's YuNet (MIT) and SFace (Apache-2.0) instead. Photos and videos are indexed again,
+accuracy may differ, so test it on your own pictures. Check the licences yourself, including for the data the
+models were trained on; this is not legal advice.

@@ -54,12 +54,14 @@ services:
 
   finder:
     build: ./finder
+    image: event-photo-finder-app
     environment:
       GALLERY_NAME: ${GALLERY_NAME}
       GUEST_PASSCODE: ${GUEST_PASSCODE}
       SHARED_ALBUMS: ${SHARED_ALBUMS:-}
       MATCH_THRESHOLD: ${MATCH_THRESHOLD:-0.5}
       FINDER_DB_PASSWORD: ${FINDER_DB_PASSWORD}
+      FACE_ENGINE: ${FACE_ENGINE:-immich}
     volumes:
       - finder-state:/state
       - ./event-map.txt:/config/event-map.txt:ro
@@ -67,6 +69,44 @@ services:
       - "127.0.0.1:8080:8080"
     depends_on: [immich-server, immich-machine-learning]
     networks: [backend, public]
+    restart: unless-stopped
+
+  # Your own page (settings, folders, progress, activity): http://localhost:8081
+  # Deliberately not on the "public" network, so the tunnel cannot reach it.
+  admin:
+    image: event-photo-finder-app
+    command: uvicorn app.admin:app --host 0.0.0.0 --port 8081
+    environment: &app-env
+      GALLERY_NAME: ${GALLERY_NAME}
+      GUEST_PASSCODE: ${GUEST_PASSCODE}
+      MATCH_THRESHOLD: ${MATCH_THRESHOLD:-0.5}
+      FINDER_DB_PASSWORD: ${FINDER_DB_PASSWORD}
+      FACE_ENGINE: ${FACE_ENGINE:-immich}
+    volumes:
+      - finder-state:/state
+      - ./event-map.txt:/config/event-map.txt:ro
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on: [finder]
+    networks: [backend]
+    restart: unless-stopped
+
+  # Looks inside videos and fingerprints photos, in the background. Stop it any time; it resumes.
+  indexer:
+    image: event-photo-finder-app
+    command: python -m app.indexer
+    environment: *app-env
+    volumes:
+      - finder-state:/state
+      - ./event-map.txt:/config/event-map.txt:ro
+      - type: bind
+        source: ${PHOTOS_PATH}
+        target: /photos
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on: [finder]
+    networks: [backend]
     restart: unless-stopped
 
   # Permanent link on your own domain:  COMPOSE_PROFILES=tunnel

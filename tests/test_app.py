@@ -29,7 +29,7 @@ os.environ.update(
 from fastapi.responses import PlainTextResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import bootstrap, faces, main  # noqa: E402
+from app import admin, bootstrap, engine, faces, indexer, main, store  # noqa: E402
 
 ALICE, BOB = [1.0] + [0.0] * 511, [0.0, 1.0] + [0.0] * 510
 IDS = {name: str(uuid.uuid4()) for name in ("alice", "alice_side", "bob", "video", "hidden", "trashed")}
@@ -42,7 +42,7 @@ def add(db, key, emb=None, group=None, kind="IMAGE", visibility="timeline", dele
     )
     if emb:
         face = uuid.uuid4()
-        db.execute('INSERT INTO asset_face VALUES (%s, %s, %s, true, NULL)', (face, IDS[key], group))
+        db.execute('INSERT INTO asset_face VALUES (%s, %s, %s, true, NULL, 0, 0, 10, 10, 100, 100)', (face, IDS[key], group))
         db.execute("INSERT INTO face_search VALUES (%s, %s::vector)", (face, json.dumps(emb)))
 
 
@@ -57,7 +57,8 @@ def database():
         )
         db.execute(
             'CREATE TABLE asset_face (id uuid, "assetId" uuid, "personGroupId" uuid, "isVisible" bool,'
-            ' "deletedAt" timestamptz)'
+            ' "deletedAt" timestamptz, "boundingBoxX1" int, "boundingBoxY1" int, "boundingBoxX2" int,'
+            ' "boundingBoxY2" int, "imageWidth" int, "imageHeight" int)'
         )
         db.execute('CREATE TABLE face_search ("faceId" uuid, embedding vector(512))')
         db.execute('CREATE TABLE album (id uuid, "albumName" text, "deletedAt" timestamptz)')
@@ -81,6 +82,9 @@ def database():
 def client(monkeypatch):
     main.sessions.clear()
     main.attempts.clear()
+    store.SETTINGS.unlink(missing_ok=True)
+    for table in ("done", "face", "hash", "activity"):
+        store.run(f"DELETE FROM {table}")
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps(ALICE))
     monkeypatch.setattr(main, "proxy", lambda path, *a, **k: PlainTextResponse(path))
     monkeypatch.setattr(main, "original_chunks", lambda asset_id, key: iter([asset_id.encode()]))
@@ -192,3 +196,108 @@ def test_database_role_cannot_read_or_write_other_things():
         for query in ("SELECT * FROM secrets", "DELETE FROM asset"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 db.execute(query)
+
+
+def test_faces_found_inside_a_video_are_matched(client):
+    enter(client)
+    with psycopg.connect(ADMIN, autocommit=True) as db:
+        clip = str(uuid.uuid4())
+        db.execute("INSERT INTO asset VALUES (%s, 'VIDEO', 'C9.MP4', now(), NULL, false, 'timeline', '/photos/03_Sangeeth/C9.MP4')", (clip,))
+    try:
+        store.save_asset(clip, "immich", [(ALICE, 0.1, 3)], None)
+        assert {"name": "03_Sangeeth", "photos": 0, "videos": 1} in selfie(client).json()["events"]
+        assert client.get(f"/media/{clip}/play").status_code == 200
+        store.save_asset(clip, "immich", [(BOB, 0.1, 3)], None)  # someone else's face only
+        assert "03_Sangeeth" not in [e["name"] for e in selfie(client).json()["events"]]
+    finally:
+        with psycopg.connect(ADMIN, autocommit=True) as db:
+            db.execute("DELETE FROM asset WHERE id = %s", (clip,))
+
+
+def test_similar_shots_are_grouped_and_the_best_comes_first():
+    def shot(i, second, look, score, event="01"):
+        return {"id": i, "video": False, "name": i, "event": event, "time": second, "hash": look, "score": score}
+
+    burst = [shot("a", 0, 0b1111, 0.2), shot("b", 3, 0b1110, 0.9), shot("c", 6, 0b0111, 0.1)]
+    others = [shot("later", 100, 0b1111, 0.5), shot("different", 7, 2**64 - 1, 0.4), shot("other_event", 1, 0b1111, 0.3, "02"),
+              {**shot("unhashed", 2, 0, 0.05), "hash": None}]
+    main.sessions["s"] = {"expires": 2**40, "passcode": "testpass123", "assets": {a["id"]: a for a in burst + others}}
+    shown, hidden = main.selection("s", None, False)
+    assert hidden >= 1 and shown[0]["id"] == "b"
+    assert [a["score"] for a in shown] == sorted((a["score"] for a in shown), reverse=True)
+    assert {"later", "different", "other_event", "unhashed"} <= {a["id"] for a in shown}
+    everything, none_hidden = main.selection("s", None, False, similar=True)
+    assert len(everything) == 7 and none_hidden == 0
+
+
+def test_owner_settings_apply_without_a_restart(client):
+    owner = TestClient(admin.app, base_url="http://localhost:8081")
+    enter(client)
+    values = {"gallery": "Ravi & Siri", "passcode": "new-passcode-1", "threshold": 0.45,
+              "folders": {"01_Haldi": "hide"}}
+    assert owner.post("/api/setup", json=values).status_code == 200
+    assert client.get("/api/info").json() == {"gallery": "Ravi & Siri"}
+    assert selfie(client).status_code == 401  # old passcode signed out
+    assert client.post("/api/enter", data={"passcode": "new-passcode-1", "name": "Cousin"}).status_code == 200
+    assert "01_Haldi" not in [e["name"] for e in selfie(client).json()["events"]]
+    people = owner.get("/api/activity").json()["people"]
+    assert any(p["name"] == "Cousin" and p["searches"] == 1 for p in people)
+    assert owner.post("/api/setup", json=values | {"passcode": "short"}).status_code == 422
+    assert {"folder": "01_Haldi/cam", "files": 1, "event": "", "now": "hide"} in owner.get("/api/setup").json()["folders"]
+
+
+def test_owner_page_is_for_this_computer_only():
+    assert TestClient(admin.app, base_url="http://evil.example").get("/api/setup").status_code == 403
+    assert TestClient(main.app).get("/api/setup").status_code == 404
+
+
+def test_downloads_are_logged_without_the_selfie(client):
+    enter(client)
+    selfie(client)
+    client.get(f"/media/{IDS['alice']}/download")
+    actions = [r[0] for r in store.run("SELECT action FROM activity")]
+    assert actions == ["entered", "searched", "downloaded"]
+
+
+def test_scanner_skips_bad_files_but_keeps_unreachable_ones(tmp_path, monkeypatch):
+    paths = {name: tmp_path / name for name in ("damaged", "busy", "fine")}
+    for path in paths.values():
+        path.write_bytes(b"x")
+    rows = [(name, "IMAGE", str(path)) for name, path in paths.items()] + [("unplugged", "IMAGE", str(tmp_path / "no"))]
+
+    class Library:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _):
+            return type("Rows", (), {"fetchall": lambda _: rows})()
+
+    def process(asset, kind, path):
+        if asset == "busy":
+            raise engine.Unavailable("later")
+        if asset == "damaged":
+            raise OSError("broken file")
+        store.save_asset(asset, engine.NAME, [], 1)
+
+    store.run("DELETE FROM done")
+    monkeypatch.setattr(indexer.psycopg, "connect", lambda *_: Library())
+    monkeypatch.setattr(indexer, "process", process)
+    assert indexer.one_pass() == 2
+    assert dict(store.run("SELECT asset, ok FROM done")) == {"damaged": 0, "fine": 1}
+
+
+def test_video_scanner_reads_past_the_first_frame(tmp_path, monkeypatch):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    clip = tmp_path / "clip.mp4"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "lavfi", "-i", "testsrc=d=12:s=320x240:r=10",
+                    "-g", "10", "-pix_fmt", "yuv420p", str(clip)], check=True)
+    seen = iter([[], [(ALICE, 0.1)], [(ALICE, 0.1)], [(BOB, 0.2)]])
+    monkeypatch.setattr(engine, "faces", lambda frame: next(seen, []))
+    found = indexer.video_faces(str(clip))
+    assert len(found) == 2  # Alice once although seen twice, and Bob who appears later

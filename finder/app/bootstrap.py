@@ -41,6 +41,8 @@ def tune(client: httpx.Client) -> None:
     cfg["machineLearning"]["clip"]["enabled"] = False
     cfg["machineLearning"]["ocr"]["enabled"] = False
     cfg["machineLearning"]["duplicateDetection"]["enabled"] = False
+    # With FACE_ENGINE=opencv, Immich's non-commercial face model is not used at all.
+    cfg["machineLearning"]["facialRecognition"]["enabled"] = os.getenv("FACE_ENGINE") != "opencv"
     cfg["reverseGeocoding"]["enabled"] = False
     cfg["map"]["enabled"] = False
     client.put("/api/system-config", json=cfg).raise_for_status()

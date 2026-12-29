@@ -37,6 +37,12 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
 | Events | One tab for each top-level folder in your photo folder; photos and videos listed separately |
 | Viewing | Tap to see a photo full screen or play a video before downloading |
 | On a phone | Swipe between photos, and save them straight to the phone, up to 10 at a time |
+| Videos | Looks through each video, not only its cover frame |
+| Best first | Close-up and small-group shots come first, and burst shots are grouped |
+| Languages | English and Telugu |
+| Owner page | `http://localhost:8081`: name, passcode, folders to events, progress, who searched and downloaded |
+| Daily use | `./photos.sh start`, `stop`, `status`, or double-click `Start.command` on a Mac |
+| Face model | Immich's (non-commercial) by default; `FACE_ENGINE=opencv` uses MIT and Apache-2.0 models |
 | Downloads | Single files, or ZIPs of up to 200 photos each |
 | Videos | Put them in an album and name it in `SHARED_ALBUMS`; every matched guest sees it |
 | Originals | Mounted **read-only**. The app cannot change or delete them |

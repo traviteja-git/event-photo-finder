@@ -10,6 +10,12 @@
   * { box-sizing: border-box; }
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px 48px; }
   header { text-align: center; }
+  #lang { width: auto; margin: 0 0 8px auto; padding: 4px 12px; border-radius: 99px; font-size: .85rem; font-weight: 400; }
+  .extra { display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
+  .extra button { width: auto; margin: 0; padding: 4px 12px; font-size: .85rem; font-weight: 400; border-radius: 99px;
+    background: transparent; color: inherit; border: 1px solid #8886; white-space: nowrap; }
+  .extra button[aria-pressed=true] { border-color: var(--accent); background: #a3265a33; }
+  #name { margin-top: 10px; }
   h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 4px; }
   header p { margin: 0; opacity: .75; }
   .panel { max-width: 420px; margin: 24px auto 0; padding: 20px; border: 1px solid #8884; border-radius: 18px;
@@ -93,39 +99,42 @@
 </style>
 </head>
 <body>
+  <button id="lang" type="button" class="secondary"></button>
   <header>
     <h1 id="title">Find your photos</h1>
-    <p>Take a selfie. Get every photo you are in.</p>
+    <p data-t="Take a selfie. Get every photo you are in.">Take a selfie. Get every photo you are in.</p>
   </header>
 
   <section id="gate" class="panel">
-    <h2>Enter your passcode</h2>
-    <p>It is in the message that came with this link.</p>
+    <h2 data-t="Enter your passcode">Enter your passcode</h2>
+    <p data-t="It is in the message that came with this link.">It is in the message that came with this link.</p>
     <form id="enter">
       <input id="passcode" type="password" name="passcode" aria-label="Passcode" placeholder="Passcode"
         required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <label class="check"><input id="reveal" type="checkbox"> Show passcode</label>
-      <button>Continue</button>
+      <input id="name" name="name" aria-label="Your name" placeholder="Your name (optional)" data-t="Your name (optional)"
+        maxlength="60" autocomplete="name">
+      <label class="check"><input id="reveal" type="checkbox"> <span data-t="Show passcode">Show passcode</span></label>
+      <button data-t="Continue">Continue</button>
     </form>
   </section>
 
   <section id="finder" class="panel" hidden>
     <div class="face" aria-hidden="true">🤳</div>
     <img id="me" alt="Your selfie" hidden>
-    <h2>Now, one selfie</h2>
+    <h2 data-t="Now, one selfie">Now, one selfie</h2>
     <ul class="tips">
-      <li>Only you in the picture</li>
-      <li>Face the camera, in good light</li>
-      <li>Take off sunglasses or a mask</li>
+      <li data-t="Only you in the picture">Only you in the picture</li>
+      <li data-t="Face the camera, in good light">Face the camera, in good light</li>
+      <li data-t="Take off sunglasses or a mask">Take off sunglasses or a mask</li>
     </ul>
     <p id="summary" role="status"></p>
     <div class="actions">
       <label class="button"><input class="file" type="file" id="selfie" accept="image/*" capture="user" aria-label="Take a selfie">
-        <span aria-hidden="true">📸 <span class="word">Take a selfie</span></span></label>
+        <span aria-hidden="true">📸 <span class="word" data-t="Take a selfie">Take a selfie</span></span></label>
       <label class="button secondary"><input class="file" type="file" id="upload" accept="image/*" aria-label="Upload a photo">
-        <span aria-hidden="true">🖼️ <span class="word">Upload a photo</span></span></label>
+        <span aria-hidden="true">🖼️ <span class="word" data-t="Upload a photo">Upload a photo</span></span></label>
     </div>
-    <small class="privacy">Your selfie is used only to search and is not saved. Please use only your own face.</small>
+    <small class="privacy" data-t="Your selfie is used only to search and is not saved. Please use only your own face. The host can see searches and downloads.">Your selfie is used only to search and is not saved. Please use only your own face. The host can see searches and downloads.</small>
   </section>
 
   <p id="status" role="status"></p>
@@ -135,36 +144,84 @@
       <div id="events" class="chips" role="group" aria-label="Event"></div>
       <div class="toolbar">
         <div id="kinds" role="group" aria-label="Photos or videos"></div>
-        <button id="select" type="button" class="secondary" aria-pressed="false" hidden>Select</button>
+        <button id="select" type="button" class="secondary" aria-pressed="false" hidden data-t="Select">Select</button>
         <details id="zipbox"><summary>⬇ ZIP</summary><div id="zips"></div></details>
       </div>
+      <div id="extra" class="extra" role="group" aria-label="Sorting"></div>
     </div>
-    <small class="hint">Tap a picture to view and download it.</small>
+    <small class="hint" data-t="Tap a picture to view and download it.">Tap a picture to view and download it.</small>
     <div id="grid"></div>
-    <button id="more" type="button" hidden>Load more</button>
+    <button id="more" type="button" hidden data-t="Load more">Load more</button>
   </section>
 
   <div id="bar" hidden>
     <span id="count" role="status"></span>
-    <button id="cancel" type="button" class="secondary">Cancel</button>
-    <button id="savepicked" type="button">Save</button>
+    <button id="cancel" type="button" class="secondary" data-t="Cancel">Cancel</button>
+    <button id="savepicked" type="button" data-t="Save">Save</button>
   </div>
 
   <dialog id="viewer" aria-label="Viewer">
     <div id="stage"></div>
     <nav>
       <button id="prev" type="button" aria-label="Previous">‹</button>
-      <a id="save" class="button">Download</a>
+      <a id="save" class="button" data-t="Download">Download</a>
       <button id="tophone" type="button" hidden>Save to phone</button>
       <button id="next" type="button" aria-label="Next">›</button>
-      <button id="close" type="button">Close</button>
+      <button id="close" type="button" data-t="Close">Close</button>
     </nav>
   </dialog>
 
 <script>
 const $ = id => document.getElementById(id);
+// Telugu for every sentence a guest reads. English is the key, so a missing line still shows in English.
+const TE = {
+  'Take a selfie. Get every photo you are in.': 'ఒక సెల్ఫీ తీయండి. మీరు ఉన్న ఫోటోలన్నీ పొందండి.',
+  'Enter your passcode': 'పాస్‌కోడ్ ఇవ్వండి',
+  'It is in the message that came with this link.': 'ఈ లింక్‌తో వచ్చిన మెసేజ్‌లో ఉంది.',
+  'Passcode': 'పాస్‌కోడ్', 'Your name (optional)': 'మీ పేరు (ఇష్టమైతే)', 'Show passcode': 'పాస్‌కోడ్ చూపించు', 'Continue': 'ముందుకు',
+  'Now, one selfie': 'ఇప్పుడు ఒక సెల్ఫీ', 'Only you in the picture': 'ఫోటోలో మీరు మాత్రమే ఉండాలి',
+  'Face the camera, in good light': 'మంచి వెలుతురులో కెమెరా వైపు చూడండి', 'Take off sunglasses or a mask': 'కళ్ళద్దాలు, మాస్క్ తీసేయండి',
+  'Take a selfie': 'సెల్ఫీ తీయండి', 'Upload a photo': 'ఫోటో ఎంచుకోండి',
+  'Your selfie is used only to search and is not saved. Please use only your own face. The host can see searches and downloads.':
+    'మీ సెల్ఫీ వెతకడానికి మాత్రమే, సేవ్ చేయము. మీ ముఖం మాత్రమే వాడండి. ఎవరు వెతికారు, ఏం డౌన్‌లోడ్ చేశారు అనేది హోస్ట్ చూడగలరు.',
+  'Tap a picture to view and download it.': 'చూడటానికి, డౌన్‌లోడ్ చేయడానికి ఫోటోపై నొక్కండి.',
+  'Load more': 'ఇంకా చూపించు', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Close': 'మూసేయి', 'Select': 'ఎంచుకో',
+  'All': 'అన్నీ', 'Photos': 'ఫోటోలు', 'Videos': 'వీడియోలు', '⭐ Best first': '⭐ మంచివి ముందు', '🕒 By time': '🕒 సమయం ప్రకారం',
+  'Similar shots hidden': 'ఒకేలాంటివి దాచాం', 'Showing similar shots': 'ఒకేలాంటివి చూపిస్తున్నాం',
+  'Looking for you… this can take a few seconds.': 'మిమ్మల్ని వెతుకుతున్నాం… కొన్ని సెకన్లు పట్టవచ్చు.',
+  'No matches yet. Try again, facing the camera in good light.': 'ఫోటోలు దొరకలేదు. మంచి వెలుతురులో మళ్ళీ ప్రయత్నించండి.',
+  '🎉 Found you! {p} photos · {v} videos': '🎉 దొరికారు! {p} ఫోటోలు · {v} వీడియోలు',
+  'Photos {a} – {b}': 'ఫోటోలు {a} – {b}', 'Save to phone': 'ఫోన్‌లో సేవ్', 'Getting photo…': 'ఫోటో వస్తోంది…',
+  'Tap to save': 'సేవ్ కోసం నొక్కండి', 'Try again': 'మళ్ళీ ప్రయత్నించండి', 'Tap photos to select': 'ఫోటోలపై నొక్కి ఎంచుకోండి',
+  'Getting {n} photo(s)…': '{n} ఫోటో(లు) వస్తున్నాయి…', '{n} selected': '{n} ఎంచుకున్నారు',
+  'Up to {n} at a time. Save these first.': 'ఒకసారి {n} వరకే. ముందు వీటిని సేవ్ చేయండి.',
+  'One photo did not load. Tap it again.': 'ఒక ఫోటో రాలేదు. మళ్ళీ నొక్కండి.',
+  'Could not save. Try fewer photos, or use ZIP.': 'సేవ్ కాలేదు. తక్కువ ఫోటోలతో లేదా ZIPతో ప్రయత్నించండి.',
+  'This phone cannot play this video. Download it instead.': 'ఈ ఫోన్ ఈ వీడియో ప్లే చేయలేదు. డౌన్‌లోడ్ చేయండి.',
+  'Please enter the passcode again.': 'పాస్‌కోడ్ మళ్ళీ ఇవ్వండి.', 'That passcode is not right.': 'పాస్‌కోడ్ సరైనది కాదు.',
+  'Too many tries. Please wait a few minutes.': 'చాలాసార్లు ప్రయత్నించారు. కొన్ని నిమిషాలు ఆగండి.',
+  'No face found. Face the camera in good light and try again.': 'ముఖం కనిపించలేదు. మంచి వెలుతురులో కెమెరా వైపు చూసి మళ్ళీ ప్రయత్నించండి.',
+  'More than one face found. Please take a picture of only yourself.': 'ఒకటి కంటే ఎక్కువ ముఖాలు ఉన్నాయి. మీ ఒక్కరి ఫోటో తీయండి.',
+  'We could not read that picture. Try a JPG or PNG photo.': 'ఆ ఫోటో చదవలేకపోయాం. JPG లేదా PNG ప్రయత్నించండి.',
+  'Something went wrong. Try again.': 'ఏదో పొరపాటు జరిగింది. మళ్ళీ ప్రయత్నించండి.',
+  'Could not load more. Please try again.': 'ఇంకా లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించండి.',
+};
+let lang = 'en';
+try { lang = localStorage.lang || (navigator.language?.startsWith('te') ? 'te' : 'en'); } catch {}
+const t = (text, values = {}) => ((lang === 'te' && TE[text]) || text).replace(/\{(\w+)\}/g, (_, k) => values[k]);
+
+function translate() {
+  document.documentElement.lang = lang;
+  $('lang').textContent = lang === 'te' ? 'English' : 'తెలుగు';
+  document.querySelectorAll('[data-t]').forEach(el => {
+    if (el.tagName === 'INPUT') el.placeholder = t(el.dataset.t);
+    else el.textContent = t(el.dataset.t);
+  });
+  $('passcode').placeholder = t('Passcode');
+}
+
 const say = (text, error = false) => {
-  $('status').textContent = text;
+  $('status').textContent = t(text);
   $('status').classList.toggle('error', error);
 };
 
@@ -173,13 +230,26 @@ function screen(signedIn) {
   if (!signedIn) $('results').hidden = true;
 }
 
+$('lang').onclick = () => {
+  lang = lang === 'te' ? 'en' : 'te';
+  try { localStorage.lang = lang; } catch {}
+  translate();
+  say('');
+  if (!$('results').hidden) {
+    const p = sum(events, 'photos'), v = sum(events, 'videos');
+    $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: p.toLocaleString(), v: v.toLocaleString() });
+    show().catch(err => say(err.message, true));
+  }
+};
+translate();
+
 fetch('api/info').then(r => r.json()).then(i => { $('title').textContent = document.title = i.gallery; });
 
 async function post(url, body) {
   const res = await fetch(url, { method: 'POST', body });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) screen(false);
-  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.');
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.');  // say() translates
   return data;
 }
 
@@ -193,7 +263,7 @@ $('enter').addEventListener('submit', async e => {
   } catch (err) { say(err.message, true); }
 });
 
-let events = [], partSize = 200, chosen = null, video = false, view = 0;
+let events = [], partSize = 200, chosen = null, video = false, view = 0, order = 'best', similar = false;
 
 async function present(data) {
   events = data.events; partSize = data.zipPartSize ?? partSize; chosen = null;
@@ -204,7 +274,7 @@ async function present(data) {
   $('finder').classList.toggle('done', found);
   if (found) {
     say('');
-    $('summary').textContent = `🎉 Found you! ${photos.toLocaleString()} photos · ${videos.toLocaleString()} videos`;
+    $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: photos.toLocaleString(), v: videos.toLocaleString() });
     await show();
   } else {
     say('No matches yet. Try again, facing the camera in good light.', true);
@@ -250,7 +320,7 @@ const label = folder => folder.replace(/^(\d{1,2}[_. -]+)+/, '').replaceAll('_',
 
 function kind(icon, name, count, pressed, pick) {
   const b = chip(`${icon} ${count.toLocaleString()}`, pressed, pick);
-  b.setAttribute('aria-label', `${name} (${count})`);
+  b.setAttribute('aria-label', `${t(name)} (${count})`);
   return b;
 }
 
@@ -264,6 +334,8 @@ function chip(text, pressed, pick) {
 function params(extra) {
   const p = new URLSearchParams(extra);
   if (chosen !== null) p.set('event', chosen);
+  p.set('order', order);
+  p.set('similar', similar);
   return p;
 }
 
@@ -271,23 +343,16 @@ function params(extra) {
 async function show() {
   const scope = chosen === null ? events : events.filter(e => e.name === chosen);
   $('events').replaceChildren(
-    chip('All', chosen === null, () => { chosen = null; }),
+    chip(t('All'), chosen === null, () => { chosen = null; }),
     ...events.map(e => chip(label(e.name), chosen === e.name, () => { chosen = e.name; })));
   $('kinds').replaceChildren(
     kind('📷', 'Photos', sum(scope, 'photos'), !video, () => { video = false; }),
     kind('🎬', 'Videos', sum(scope, 'videos'), video, () => { video = true; }));
 
-  const parts = video ? 0 : Math.ceil(sum(scope, 'photos') / partSize);
-  $('zips').replaceChildren(...Array.from({ length: parts }, (_, i) => {
-    const a = document.createElement('a');
-    a.href = `download-photos.zip?${params({ part: i + 1 })}`;
-    const first = i * partSize + 1, last = Math.min((i + 1) * partSize, sum(scope, 'photos'));
-    a.textContent = `Photos ${first.toLocaleString()} – ${last.toLocaleString()}`;
-    return a;
-  }));
-  $('zipbox').hidden = !parts;
   stopSelecting();
   $('select').hidden = video || !canSave;
+  $('zipbox').hidden = true;
+  $('extra').replaceChildren();
   $('zipbox').open = false;
   $('grid').replaceChildren();
   $('more').hidden = true;
@@ -303,13 +368,33 @@ async function loadMore() {
   $('more').disabled = false;
   if (res.status === 401) screen(false);
   if (!res.ok) throw new Error('Could not load more. Please try again.');
-  const { total, assets } = await res.json();
+  const { total, hidden, assets } = await res.json();
   if (mine !== view) return;
+  if (!$('grid').childElementCount) tools(total, hidden);
   $('grid').append(...assets.map(card));
   $('more').hidden = $('grid').childElementCount >= total;
   // Look again, so a tall screen keeps filling until the button is out of reach.
   watcher.unobserve($('more'));
   if (!$('more').hidden) watcher.observe($('more'));
+}
+
+// Sorting chips and ZIP links. They depend on how many files are left after similar shots are hidden.
+function tools(total, hidden) {
+  const extra = video ? [] : [
+    chip(t(order === 'best' ? '⭐ Best first' : '🕒 By time'), order === 'best', () => { order = order === 'best' ? 'time' : 'best'; }),
+    ...(hidden || similar ? [chip(similar ? t('Showing similar shots') : `${t('Similar shots hidden')} (${hidden.toLocaleString()})`,
+      !similar, () => { similar = !similar; })] : []),
+  ];
+  $('extra').replaceChildren(...extra);
+  const parts = video ? 0 : Math.ceil(total / partSize);
+  $('zips').replaceChildren(...Array.from({ length: parts }, (_, i) => {
+    const a = document.createElement('a');
+    a.href = `download-photos.zip?${params({ part: i + 1 })}`;
+    const first = i * partSize + 1, last = Math.min((i + 1) * partSize, total);
+    a.textContent = t('Photos {a} – {b}', { a: first.toLocaleString(), b: last.toLocaleString() });
+    return a;
+  }));
+  $('zipbox').hidden = !parts;
 }
 
 $('more').addEventListener('click', () => loadMore().catch(err => { $('more').disabled = false; say(err.message, true); }));
@@ -346,8 +431,8 @@ async function share(files) {
 
 function updateBar(message) {
   const items = [...picked.values()], waiting = items.filter(i => !i.ready).length;
-  $('count').textContent = message ?? (!items.length ? 'Tap photos to select'
-    : waiting ? `Getting ${waiting} photo(s)…` : `${items.length} selected`);
+  $('count').textContent = message ? t(message, { n: MAX_PICKED }) : !items.length ? t('Tap photos to select')
+    : waiting ? t('Getting {n} photo(s)…', { n: waiting }) : t('{n} selected', { n: items.length });
   $('savepicked').disabled = !items.length || waiting > 0;
 }
 
@@ -357,7 +442,7 @@ function toggle(a, button) {
     button.setAttribute('aria-pressed', 'false');
     return updateBar();
   }
-  if (picked.size >= MAX_PICKED) return updateBar(`Up to ${MAX_PICKED} at a time. Save these first.`);
+  if (picked.size >= MAX_PICKED) return updateBar('Up to {n} at a time. Save these first.');
   const item = { button, ready: null };
   picked.set(a.id, item);
   button.setAttribute('aria-pressed', 'true');
@@ -405,7 +490,7 @@ function open_(fig) {
     media.poster = `media/${a.id}/preview`;
     media.src = `media/${a.id}/play`;
     media.onerror = () => { media.replaceWith(Object.assign(document.createElement('p'),
-      { textContent: 'This phone cannot play this video. Download it instead.' })); };
+      { textContent: t('This phone cannot play this video. Download it instead.') })); };
   } else {
     media = document.createElement('img');
     media.src = `media/${a.id}/preview`; media.alt = a.name;
@@ -416,7 +501,7 @@ function open_(fig) {
   const toPhone = canSave && !a.video;
   $('save').hidden = toPhone;
   $('tophone').hidden = !toPhone;
-  $('tophone').textContent = 'Save to phone';
+  $('tophone').textContent = t('Save to phone');
   $('tophone').disabled = false;
   pending = null;
   $('prev').disabled = !fig.previousElementSibling;
@@ -454,17 +539,17 @@ $('tophone').onclick = async () => {
   const fig = shown, button = $('tophone');
   try {
     if (!pending) {
-      button.disabled = true; button.textContent = 'Getting photo…';
+      button.disabled = true; button.textContent = t('Getting photo…');
       const file = await fetchFile(fig.asset);
       if (shown !== fig) return;  // the guest moved on
       pending = file;
       button.disabled = false;
     }
     const result = await share([pending]);
-    button.textContent = result === 'tap-again' ? 'Tap to save' : 'Save to phone';
+    button.textContent = t(result === 'tap-again' ? 'Tap to save' : 'Save to phone');
     if (result === 'failed') { $('save').hidden = false; button.hidden = true; }
   } catch {
-    button.disabled = false; button.textContent = 'Try again';
+    button.disabled = false; button.textContent = t('Try again');
   }
 };
 $('close').onclick = () => $('viewer').close();

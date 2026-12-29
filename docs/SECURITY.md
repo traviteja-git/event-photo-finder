@@ -38,3 +38,14 @@ Face data is personal data (in India, see the Digital Personal Data Protection A
 
 Please report security problems privately through GitHub's **Security → Report a vulnerability**,
 if enabled on the repository, rather than in a public issue.
+
+## What the app records
+
+- **Activity:** time, the name a guest typed (optional, not verified), searches and downloads. Kept on your
+  computer; clear it from your page. Tell guests, as the selfie page does.
+- **Faces inside videos** (and in photos with `FACE_ENGINE=opencv`): stored as numbers in the app's own volume.
+  `docker compose down -v` deletes them with everything else the app created. Your originals are not touched.
+- **Selfies:** never stored.
+
+The owner page has no password. It is published on `127.0.0.1` only and is not on the tunnel's network, so
+anyone who can use your computer can use it. Do not add it to your Cloudflare tunnel.

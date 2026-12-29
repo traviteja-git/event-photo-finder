@@ -33,3 +33,14 @@ adds `/photos` as an external library and starts a scan. It is safe to run again
 The image version is pinned (`IMMICH_VERSION`). `finder` reads Immich's database directly, and Immich
 does not promise a stable schema. Before changing the version, check the tables used in
 `finder/app/faces.py`, then repeat the selfie test.
+
+## Services from the same image
+
+| Service | Job | Network |
+|---|---|---|
+| `finder` | Guest page. The only thing the tunnel can reach | backend, public |
+| `admin` | Owner page on 127.0.0.1:8081 | backend |
+| `indexer` | Faces inside videos, fingerprints for similar shots | backend |
+
+They share the `finder-state` volume: `settings.json` (owner changes) and `index.db` (SQLite: faces,
+fingerprints, activity). Immich's database stays read-only for all three.

@@ -13,7 +13,7 @@ from fastapi import Cookie, FastAPI, File, Form, HTTPException, Request, Respons
 from fastapi.responses import FileResponse, StreamingResponse
 from zipstream import ZipStream
 
-from . import faces
+from . import faces, store
 
 IMMICH = os.getenv("IMMICH_URL", "http://immich-server:2283")
 STATE = Path(os.getenv("STATE_FILE", "/state/config.json"))
@@ -24,6 +24,7 @@ THRESHOLD = float(os.getenv("MATCH_THRESHOLD", "0.5"))
 STATIC = Path(__file__).parent / "static"
 SESSION_SECONDS = 12 * 3600
 MAX_SELFIE = 15 * 1024 * 1024
+BURST_SECONDS, BURST_BITS = 10, 10  # shots this close in time and look are "similar"
 PAGE_SIZE = 60
 ZIP_PART_SIZE = 200  # photos per ZIP, so one download stays manageable on a phone
 
@@ -59,7 +60,8 @@ def throttle(request: Request, bucket: str, limit: int, window: int = 600) -> No
 
 def session(sid: str | None) -> dict:
     found = sessions.get(sid or "")
-    if not found or found["expires"] < time.time():
+    # Changing the passcode signs everyone out.
+    if not found or found["expires"] < time.time() or found["passcode"] != current("passcode", PASSCODE):
         sessions.pop(sid or "", None)
         raise HTTPException(401, "Please enter the passcode again.")
     return found
@@ -73,6 +75,16 @@ def allowed(sid: str | None, asset_id: str) -> dict:
     return asset
 
 
+def current(key: str, default: str) -> str:
+    """A value the owner changed on the setup page, else the one from .env."""
+    return store.settings().get(key) or default
+
+
+def note(sid: str | None, action: str, detail: str = "") -> None:
+    visitor = session(sid)
+    store.log(visitor.get("visitor", ""), visitor.get("name", ""), action, detail)
+
+
 def api_key() -> str:
     return json.loads(STATE.read_text())["apiKey"]
 
@@ -84,19 +96,22 @@ def index():
 
 @app.get("/api/info")
 def info():
-    return {"gallery": GALLERY}
+    return {"gallery": current("gallery", GALLERY)}
 
 
 @app.post("/api/enter")
-def enter(request: Request, response: Response, passcode: str = Form()):
+def enter(request: Request, response: Response, passcode: str = Form(), name: str = Form("")):
     throttle(request, "passcode", 10)
-    if not hmac.compare_digest(passcode.strip().encode(), PASSCODE.encode()):
+    code = current("passcode", PASSCODE)
+    if not hmac.compare_digest(passcode.strip().encode(), code.encode()):
         raise HTTPException(403, "That passcode is not right.")
     now = time.time()
     for old in [k for k, v in sessions.items() if v["expires"] < now]:
         del sessions[old]
     sid = secrets.token_urlsafe(32)
-    sessions[sid] = {"expires": now + SESSION_SECONDS, "assets": {}}
+    sessions[sid] = {"expires": now + SESSION_SECONDS, "assets": {}, "passcode": code,
+                     "visitor": secrets.token_hex(3), "name": " ".join(name.split())[:60]}
+    note(sid, "entered")
     https = request.headers.get("x-forwarded-proto") == "https"
     response.set_cookie("sid", sid, max_age=SESSION_SECONDS, httponly=True, samesite="strict", secure=https)
     return {"ok": True}
@@ -104,16 +119,19 @@ def enter(request: Request, response: Response, passcode: str = Form()):
 
 @app.post("/api/match")
 def match(request: Request, selfie: UploadFile = File(), sid: str | None = Cookie(None)):
-    current = session(sid)
+    visitor = session(sid)
     throttle(request, "selfie", 8)
     image = selfie.file.read(MAX_SELFIE + 1)
     if len(image) > MAX_SELFIE:
         raise HTTPException(413, "That picture is too large.")
     try:
-        found = faces.find_assets(faces.embed(image), THRESHOLD, ALBUMS)
+        found = faces.find_assets(faces.embed(image), faces.threshold(THRESHOLD), ALBUMS)
     except faces.SelfieError as err:
+        note(sid, "search failed", str(err))
         raise HTTPException(422, str(err))
-    current["assets"] = {a["id"]: a for a in found}
+    visitor["assets"] = {a["id"]: a for a in found}
+    videos = sum(a["video"] for a in found)
+    note(sid, "searched", f"{len(found) - videos} photos, {videos} videos")
     return summary(found)
 
 
@@ -125,12 +143,35 @@ def summary(found) -> dict:
     return {"events": sorted(events.values(), key=lambda e: e["name"].lower()), "zipPartSize": ZIP_PART_SIZE}
 
 
-def selection(sid: str | None, event: str | None, video: bool) -> list[dict]:
-    """This guest's matched files of one kind, optionally from one event."""
-    return [
+def stacks(photos: list[dict]) -> list[list[dict]]:
+    """Group burst shots: same event, seconds apart and nearly the same picture."""
+    groups: list[list[dict]] = []
+    for photo in sorted(photos, key=lambda a: (a.get("event", ""), a.get("time", 0))):
+        last = groups[-1][-1] if groups else None
+        if (
+            last and photo.get("hash") is not None and last.get("hash") is not None
+            and photo["event"] == last["event"] and photo["time"] - last["time"] <= BURST_SECONDS
+            and (photo["hash"] ^ groups[-1][0]["hash"]).bit_count() <= BURST_BITS
+        ):
+            groups[-1].append(photo)
+        else:
+            groups.append([photo])
+    return groups
+
+
+def selection(sid: str | None, event: str | None, video: bool, order: str = "best", similar: bool = False):
+    """This guest's matched files of one kind. Returns (files to show, how many similar shots are hidden)."""
+    chosen = [
         a for a in session(sid)["assets"].values()
         if a["video"] == video and (event is None or a["event"] == event)
     ]
+    shown = chosen
+    if not video and not similar:
+        keep = {max(group, key=lambda a: a.get("score", 0))["id"] for group in stacks(chosen)}
+        shown = [a for a in chosen if a["id"] in keep]
+    if not video and order == "best":
+        shown = sorted(shown, key=lambda a: -a.get("score", 0))
+    return shown, len(chosen) - len(shown)
 
 
 @app.get("/api/results")
@@ -140,10 +181,12 @@ def results(sid: str | None = Cookie(None)):
 
 
 @app.get("/api/assets")
-def assets(event: str | None = None, video: bool = False, offset: int = 0, sid: str | None = Cookie(None)):
-    chosen = selection(sid, event, video)
+def assets(event: str | None = None, video: bool = False, offset: int = 0, order: str = "best",
+           similar: bool = False, sid: str | None = Cookie(None)):
+    chosen, hidden = selection(sid, event, video, order, similar)
     start = max(offset, 0)
-    return {"total": len(chosen), "assets": chosen[start : start + PAGE_SIZE]}
+    page = [{k: a[k] for k in ("id", "video", "name", "event")} for a in chosen[start : start + PAGE_SIZE]]
+    return {"total": len(chosen), "hidden": hidden, "assets": page}
 
 
 def proxy(path: str, request: Request, filename: str | None = None) -> StreamingResponse:
@@ -196,6 +239,7 @@ def play(asset_id: str, request: Request, sid: str | None = Cookie(None)):
 @app.get("/media/{asset_id}/download")
 def download(asset_id: str, request: Request, sid: str | None = Cookie(None)):
     asset = allowed(sid, asset_id)
+    note(sid, "downloaded", asset["name"])
     return proxy(f"/api/assets/{asset_id}/original", request, asset["name"])
 
 
@@ -207,11 +251,13 @@ def original_chunks(asset_id: str, key: str):
 
 
 @app.get("/download-photos.zip")
-def download_photos(event: str | None = None, part: int = 1, sid: str | None = Cookie(None)):
+def download_photos(event: str | None = None, part: int = 1, order: str = "best", similar: bool = False,
+                    sid: str | None = Cookie(None)):
     start = (part - 1) * ZIP_PART_SIZE
-    photos = selection(sid, event, False)[start : start + ZIP_PART_SIZE] if part > 0 else []
+    photos = selection(sid, event, False, order, similar)[0][start : start + ZIP_PART_SIZE] if part > 0 else []
     if not photos:
         raise HTTPException(404, "No photos to download")
+    note(sid, "downloaded zip", f"{len(photos)} photos, {event or 'all events'}, part {part}")
     archive, key = ZipStream(), api_key()  # stored, not compressed: JPEGs do not shrink
     used: set[str] = set()
     for number, asset in enumerate(photos, 1):

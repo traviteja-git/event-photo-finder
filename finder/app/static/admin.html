@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery owner</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --accent: #a3265a; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 20px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  label { display: block; margin-top: 10px; font-weight: 600; font-size: .9rem; }
+  input, select, button { font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid #8888; }
+  input:not([type=range]) { width: 100%; }
+  button { background: var(--accent); color: #fff; border: 0; font-weight: 600; cursor: pointer; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8884; overflow-wrap: anywhere; }
+  td input { padding: 5px 8px; }
+  progress { width: 100%; accent-color: var(--accent); }
+  .muted { opacity: .7; font-size: .85rem; }
+  .scroll { overflow-x: auto; }
+  #message { font-weight: 600; min-height: 1.5em; }
+</style>
+</head>
+<body>
+  <h1>Gallery owner</h1>
+  <p class="muted">Only this computer can open this page. Guests cannot.</p>
+
+  <h2>Indexing</h2>
+  <div id="progress">Loading…</div>
+
+  <h2>Settings</h2>
+  <form id="form">
+    <label for="gallery">Gallery name</label><input id="gallery" required maxlength="80">
+    <label for="passcode">Guest passcode (8+ characters). Changing it signs everyone out.</label>
+    <input id="passcode" required minlength="8">
+    <label for="threshold">Match strictness: <span id="shown"></span></label>
+    <input id="threshold" type="range" min="0.2" max="0.8" step="0.01">
+    <div class="muted">Lower = stricter. Move left if guests see strangers, right if they miss their own photos.</div>
+
+    <h2>Folders and events</h2>
+    <p class="muted">Leave a box empty to keep the folder as it is. Type an event's folder name to move files under
+      that event, or <b>hide</b> to keep them out of the gallery. Nothing on your drive changes.</p>
+    <datalist id="events"></datalist>
+    <div class="scroll"><table><thead><tr><th>Folder</th><th>Files</th><th>Shown under</th><th>Change to</th></tr></thead>
+      <tbody id="folders"></tbody></table></div>
+    <button>Save</button>
+  </form>
+  <p id="message" role="status"></p>
+
+  <h2>Activity (last 30 days)</h2>
+  <p class="muted">Names are what guests typed, so they are not verified. Selfies are never stored.</p>
+  <div class="scroll"><table><thead><tr><th>Guest</th><th>Last seen</th><th>Searches</th><th>Failed</th><th>Downloads</th>
+    <th>ZIPs</th></tr></thead><tbody id="people"></tbody></table></div>
+  <details><summary>Every action</summary>
+    <div class="scroll"><table><tbody id="recent"></tbody></table></div></details>
+  <button id="clear" type="button">Clear activity</button>
+
+<script>
+const $ = id => document.getElementById(id);
+const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error((await r.json()).detail); return r.json(); };
+const send = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json()).detail || 'Could not save.');
+};
+// textContent everywhere: folder and guest names are not trusted markup.
+const row = cells => {
+  const tr = document.createElement('tr');
+  tr.append(...cells.map(c => { const td = document.createElement('td'); td.append(c); return td; }));
+  return tr;
+};
+const when = at => new Date(at * 1000).toLocaleString();
+const guest = a => a.name ? `${a.name} (${a.visitor})` : `Guest ${a.visitor}`;
+
+async function setup() {
+  const s = await get('api/setup');
+  $('gallery').value = s.gallery; $('passcode').value = s.passcode;
+  $('threshold').value = s.threshold; $('shown').textContent = s.threshold;
+  $('events').replaceChildren(...[...new Set([...s.folders.map(f => f.now), 'hide', 'Others'])].map(v => new Option(v)));
+  $('folders').replaceChildren(...s.folders.map(f => {
+    const input = document.createElement('input');
+    input.value = f.event; input.dataset.folder = f.folder; input.setAttribute('list', 'events');
+    input.setAttribute('aria-label', `Event for ${f.folder}`);
+    return row([f.folder, f.files.toLocaleString(), f.now, input]);
+  }));
+}
+
+async function status() {
+  try {
+    const s = await get('api/status');
+    $('progress').replaceChildren(...[['IMAGE', 'Photos fingerprinted'], ['VIDEO', 'Videos searched inside']].map(([k, text]) => {
+      const div = document.createElement('div'), p = s.progress[k];
+      const bar = Object.assign(document.createElement('progress'), { max: p.total || 1, value: p.done });
+      div.append(`${text}: ${p.done.toLocaleString()} of ${p.total.toLocaleString()}`, bar);
+      return div;
+    }), `Face model: ${s.engine}. Files that could not be read: ${s.failed}.`);
+  } catch (err) { $('progress').textContent = err.message; }
+}
+
+async function activity() {
+  const a = await get('api/activity');
+  $('people').replaceChildren(...a.people.map(p => row([guest(p), when(p.last), p.searches, p.failed, p.downloads, p.zips])));
+  $('recent').replaceChildren(...a.recent.map(e => row([when(e.at), guest(e), e.action, e.detail])));
+}
+
+$('threshold').oninput = e => { $('shown').textContent = e.target.value; };
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const folders = Object.fromEntries([...document.querySelectorAll('#folders input')].map(i => [i.dataset.folder, i.value]));
+  try {
+    await send('api/setup', { gallery: $('gallery').value, passcode: $('passcode').value,
+      threshold: $('threshold').value, folders });
+    await setup();
+    $('message').textContent = 'Saved. Guests see the change on their next selfie.';
+  } catch (err) { $('message').textContent = err.message; }
+};
+$('clear').onclick = async () => { if (confirm('Delete the whole activity log?')) { await send('api/activity/clear', {}); activity(); } };
+
+setup().catch(err => { $('message').textContent = err.message; });
+status(); activity();
+setInterval(() => { status(); activity(); }, 15000);
+</script>
+</body>
+</html>
