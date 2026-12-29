@@ -71,7 +71,7 @@ def event_of(path: str) -> str:
     for parts, event in EVENT_MAP:
         if folders[: len(parts)] == parts:
             return event
-    return folders[0] if folders else "Other"
+    return folders[0] if folders else "Others"
 
 
 class SelfieError(Exception):

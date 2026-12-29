@@ -39,7 +39,7 @@ When it finishes, open **Administration → Job Queues** and run **Facial Recogn
 This picks up faces that were too early to be grouped.
 
 > **Event tabs** come from the folders directly inside your photo folder, such as `01_Engagement`
-> and `02_Haldi`. Files that are not in a folder appear under **Other**.
+> and `02_Haldi`. Files that are not in a folder appear under **Others**.
 > Leading numbers set the tab order and are hidden: `02_Haldi` is shown as **Haldi**.
 
 **Videos kept in a separate folder?** List them in `event-map.txt`, one `folder = event` per line,

@@ -121,7 +121,7 @@ def test_guest_gets_own_photos_plus_shared_album(client):
     assert selfie(client).json()["events"] == [
         {"name": "01_Haldi", "photos": 1, "videos": 0},
         {"name": "02_Reception", "photos": 0, "videos": 1},
-        {"name": "Other", "photos": 1, "videos": 0},
+        {"name": "Others", "photos": 1, "videos": 0},
     ]
     got = {a["id"] for kind in (False, True) for a in listing(client, video=kind)["assets"]}
     assert got == {IDS["alice"], IDS["alice_side"], IDS["video"]}
@@ -170,7 +170,7 @@ def test_folders_can_be_mapped_to_events(tmp_path, monkeypatch):
     assert faces.event_of("/photos/Videos_Raw /01-11 cam/M4ROOT/CLIP/C1.MP4") == "02_Haldi"
     assert faces.event_of("/photos/Videos_Raw/03-11/C2.MP4") == "Other videos"
     assert faces.event_of("/photos/01_Engagement /a.jpg") == "01_Engagement"
-    assert faces.event_of("/photos/a.jpg") == "Other"
+    assert faces.event_of("/photos/a.jpg") == "Others"
     assert faces.load_event_map(str(tmp_path / "missing")) == []
 
 
