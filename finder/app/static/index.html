@@ -206,6 +206,12 @@ const TE = {
   'Something went wrong. Try again.': 'ఏదో పొరపాటు జరిగింది. మళ్ళీ ప్రయత్నించండి.',
   'Could not load more. Please try again.': 'ఇంకా లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించండి.',
 };
+// Common event names, matched against the tab name. A name that is not listed stays as the folder has it.
+const TE_EVENTS = {
+  'engagement': 'నిశ్చితార్థం', 'haldi': 'హల్దీ', 'sangeeth': 'సంగీత్', 'sangeet': 'సంగీత్', 'haldi and sangeeth': 'హల్దీ & సంగీత్',
+  'mehendi': 'మెహందీ', 'bachelorette': 'బ్యాచిలరెట్', 'pelli koduku': 'పెళ్ళి కొడుకు', 'pelli kuthuru': 'పెళ్ళి కూతురు',
+  'wedding': 'పెళ్ళి', 'reception': 'రిసెప్షన్', 'vratham': 'వ్రతం', 'vratam': 'వ్రతం', 'others': 'ఇతరాలు',
+};
 let lang = 'en';
 try { lang = localStorage.lang || (navigator.language?.startsWith('te') ? 'te' : 'en'); } catch {}
 const t = (text, values = {}) => ((lang === 'te' && TE[text]) || text).replace(/\{(\w+)\}/g, (_, k) => values[k]);
@@ -316,7 +322,10 @@ fetch('api/results').then(async res => {
 const sum = (list, key) => list.reduce((n, item) => n + item[key], 0);
 
 // "04_1_Pelli Koduku" is shown as "Pelli Koduku". The numbers still decide the order of the tabs.
-const label = folder => folder.replace(/^(\d{1,2}[_. -]+)+/, '').replaceAll('_', ' ').trim() || folder;
+const label = folder => {
+  const name = folder.replace(/^(\d{1,2}[_. -]+)+/, '').replaceAll('_', ' ').trim() || folder;
+  return (lang === 'te' && TE_EVENTS[name.toLowerCase()]) || name;
+};
 
 function kind(icon, name, count, pressed, pick) {
   const b = chip(`${icon} ${count.toLocaleString()}`, pressed, pick);
