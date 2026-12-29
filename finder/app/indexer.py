@@ -111,6 +111,17 @@ def recheck_old_videos(assets: list) -> None:
     store.run("INSERT OR REPLACE INTO progress VALUES ('scan', ?)", (SCAN,))
 
 
+def queue(todo: list) -> list:
+    """Videos before photos, and the largest videos first: full dances and ceremonies are what guests look for."""
+    def order(asset):
+        _, kind, path = asset
+        if kind != "VIDEO":
+            return (1, 0)
+        return (0, -os.path.getsize(path) if os.path.exists(path) else 0)
+
+    return sorted(todo, key=order)  # stable, so photos keep their date order
+
+
 def one_pass() -> int:
     """Index everything new. Returns how many files were handled."""
     with psycopg.connect(faces.dsn()) as db:
@@ -118,13 +129,15 @@ def one_pass() -> int:
     if assets:
         recheck_old_videos(assets)
     done = {r[0] for r in store.run("SELECT asset FROM done WHERE engine=?", (engine.NAME,))}
-    todo = [a for a in assets if a[0] not in done]
+    todo = queue([a for a in assets if a[0] not in done])
     handled = waiting = 0
     for asset, kind, path in todo:
         if faces.event_of(path).lower() == "hide":
             continue
         if not os.path.exists(path):  # drive unplugged: try again on the next pass, do not give up on the file
             continue
+        if kind == "VIDEO" and os.path.getsize(path) > 1e9:  # these take minutes each, so say what is happening
+            print(f"searching {path} ({os.path.getsize(path) / 1e9:.1f} GB)", flush=True)
         try:
             process(asset, kind, path)
         except engine.Unavailable as err:  # try this file again later, but do not let one file block the queue

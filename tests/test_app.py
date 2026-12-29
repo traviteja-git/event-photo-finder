@@ -344,6 +344,13 @@ def test_long_videos_get_a_zoomed_search_and_old_results_are_redone(tmp_path, mo
     assert len(store.run("SELECT asset FROM done")) == 2
 
 
+def test_largest_videos_are_searched_first(tmp_path):
+    for name, size in (("small", 1), ("big", 9), ("photo", 99)):
+        (tmp_path / name).write_bytes(b"x" * size)
+    todo = [(n, "IMAGE" if n == "photo" else "VIDEO", str(tmp_path / n)) for n in ("photo", "small", "big", "gone")]
+    assert [a[0] for a in indexer.queue(todo)] == ["big", "small", "gone", "photo"]
+
+
 def test_video_scanner_reads_past_the_first_frame(tmp_path, monkeypatch):
     import subprocess
 
