@@ -214,6 +214,15 @@ $('next').onclick = () => open_(shown.nextElementSibling);
 $('close').onclick = () => $('viewer').close();
 $('viewer').addEventListener('close', clearStage);
 
+// A slow link can drop a few requests out of 60, so try a failed image again, waiting longer each time.
+function retry(img, url) {
+  let tries = 0;
+  img.onerror = () => {
+    if (++tries <= 4) setTimeout(() => { img.src = `${url}?retry=${tries}`; }, tries * 1500);
+  };
+  img.src = url;
+}
+
 function card(a) {
   const fig = document.createElement('figure');
   fig.asset = a;
@@ -221,7 +230,8 @@ function card(a) {
   view.type = 'button'; view.setAttribute('aria-label', `View ${a.name}`);
   view.onclick = () => open_(fig);
   const img = document.createElement('img');
-  img.src = `media/${a.id}/thumb`; img.alt = a.name; img.loading = 'lazy';
+  img.alt = a.name; img.loading = 'lazy';
+  retry(img, `media/${a.id}/thumb`);
   view.append(img);
   if (a.video) view.append(Object.assign(document.createElement('span'), { className: 'play', textContent: '▶' }));
   const cap = document.createElement('figcaption');

@@ -41,7 +41,9 @@ async def security_headers(request: Request, call_next):
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["X-Robots-Tag"] = "noindex, nofollow"
     res.headers["Referrer-Policy"] = "no-referrer"
-    res.headers["Cache-Control"] = "private, no-store"
+    # Let the guest's own browser keep small images for an hour, so tabs do not download them again.
+    image = request.url.path.startswith("/media/") and request.url.path.endswith(("/thumb", "/preview"))
+    res.headers["Cache-Control"] = "private, max-age=3600" if image and res.status_code == 200 else "private, no-store"
     return res
 
 

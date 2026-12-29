@@ -147,6 +147,14 @@ def test_pages_and_zip_parts(client, monkeypatch):
         assert client.get("/download-photos.zip", params={"part": part}).status_code == 404
 
 
+def test_only_small_images_may_be_cached(client):
+    enter(client)
+    selfie(client)
+    assert "max-age" in client.get(f"/media/{IDS['alice']}/thumb").headers["cache-control"]
+    for url in (f"/media/{IDS['alice']}/download", f"/media/{IDS['bob']}/thumb", "/api/assets"):
+        assert "no-store" in client.get(url).headers["cache-control"]
+
+
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)
