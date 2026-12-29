@@ -361,6 +361,19 @@ def test_chosen_events_are_searched_first(tmp_path, monkeypatch):
     store.SETTINGS.unlink()
 
 
+def test_video_search_can_be_limited_to_one_event(monkeypatch):
+    monkeypatch.setattr(faces, "event_of", lambda path: path)
+    store.save_settings({"videos_only": ["Sangeeth"]})
+    assert indexer.wanted("VIDEO", "02_2_Sangeeth") and not indexer.wanted("VIDEO", "05_Wedding")
+    assert indexer.wanted("IMAGE", "05_Wedding")
+    owner = TestClient(admin.app, base_url="http://localhost:8081")
+    assert owner.get("/api/status").json()["progress"]["VIDEO"]["total"] == 0
+    keep = {"gallery": "G", "passcode": "testpass123", "threshold": 0.5, "folders": {}}
+    assert owner.post("/api/setup", json=keep).status_code == 200
+    assert store.settings()["videos_only"] == ["Sangeeth"]
+    store.SETTINGS.unlink()
+
+
 def test_video_scanner_reads_past_the_first_frame(tmp_path, monkeypatch):
     import subprocess
 

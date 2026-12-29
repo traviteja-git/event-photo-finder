@@ -127,6 +127,16 @@ def queue(todo: list) -> list:
     return sorted(todo, key=order)  # stable, so photos keep their date order
 
 
+def wanted(kind: str, path: str, taken=None) -> bool:
+    """With the `videos_only` setting, look inside videos of those events only. Photos are not affected.
+    Other videos stay in the gallery and are matched on their cover picture."""
+    only = [word.lower() for word in store.settings().get("videos_only", [])]
+    if kind != "VIDEO" or not only:
+        return True
+    event = faces.split_event(faces.event_of(path), taken, True).lower()
+    return any(word in event for word in only)
+
+
 def one_pass() -> int:
     """Index everything new. Returns how many files were handled."""
     with psycopg.connect(faces.dsn()) as db:
@@ -136,8 +146,8 @@ def one_pass() -> int:
     done = {r[0] for r in store.run("SELECT asset FROM done WHERE engine=?", (engine.NAME,))}
     todo = queue([a for a in assets if a[0] not in done])
     handled = waiting = 0
-    for asset, kind, path, *_ in todo:
-        if faces.event_of(path).lower() == "hide":
+    for asset, kind, path, *taken in todo:
+        if faces.event_of(path).lower() == "hide" or not wanted(kind, path, *taken):
             continue
         if not os.path.exists(path):  # drive unplugged: try again on the next pass, do not give up on the file
             continue

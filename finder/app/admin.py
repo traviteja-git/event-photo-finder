@@ -9,7 +9,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import engine, faces, store
+from . import engine, faces, indexer, store
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
@@ -56,11 +56,12 @@ def folder_list(paths: list[str]) -> list[dict]:
 @app.get("/api/status")
 def status():
     try:
-        assets = library()
+        assets = timed_library()
     except psycopg.Error:
         raise HTTPException(503, "The photo library is not ready yet.")
     done = {r[0]: r[1] for r in store.run("SELECT asset, ok FROM done WHERE engine=?", (engine.NAME,))}
-    wanted = [(i, k) for i, k, path in assets if faces.event_of(path).lower() != "hide"]
+    wanted = [(i, k) for i, k, path, taken in assets
+              if faces.event_of(path).lower() != "hide" and indexer.wanted(k, path, taken)]
     progress = {
         kind: {"done": sum(i in done for i, k in wanted if k == kind), "total": sum(k == kind for _, k in wanted)}
         for kind in ("IMAGE", "VIDEO")
@@ -104,7 +105,7 @@ def save(values: dict):  # JSON only, so another website cannot post it without 
         saved["passcode"] = passcode
     default = engine.default_distance() if engine.NAME == "opencv" else float(os.getenv("MATCH_THRESHOLD", "0.5"))
     # Keep the other model's strictness; store this one only if it differs from the default.
-    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k in ("splits", "first")}
+    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k in ("splits", "first", "videos_only")}
     saved.pop(f"threshold_{engine.NAME}", None)
     if abs(threshold - default) > 0.001:
         saved[f"threshold_{engine.NAME}"] = threshold
@@ -115,7 +116,7 @@ def save(values: dict):  # JSON only, so another website cannot post it without 
 def timed_library() -> list:
     with psycopg.connect(faces.dsn()) as db:
         return db.execute(
-            'SELECT type, "originalPath", "localDateTime" FROM asset'
+            'SELECT id::text, type, "originalPath", "localDateTime" FROM asset'
             " WHERE \"deletedAt\" IS NULL AND visibility = 'timeline'").fetchall()
 
 
@@ -123,7 +124,7 @@ def timed_library() -> list:
 def timeline(event: str):
     """Files per hour in one event, to help choose where to split it."""
     hours: dict[str, list[int]] = {}
-    for kind, path, taken in timed_library():
+    for _, kind, path, taken in timed_library():
         if taken and faces.event_of(path) == event:
             key = faces.wall_clock(taken).strftime("%Y-%m-%d %H:00")
             hours.setdefault(key, [0, 0])[kind == "VIDEO"] += 1
