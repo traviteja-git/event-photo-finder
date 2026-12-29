@@ -90,6 +90,8 @@ def rules() -> list[tuple[list[str], str]]:
 def event_of(path: str) -> str:
     """The mapped event, else the first folder inside your photo folder: /photos/02_Haldi/a.jpg -> 02_Haldi."""
     folders = [p.strip() for p in path.removeprefix("/photos/").split("/")[:-1]]
+    if any(folder.upper() == "THMBNL" for folder in folders):
+        return "hide"  # video cameras save a small preview picture of every clip there; these are not photos
     for parts, event in rules():
         if folders[: len(parts)] == parts:
             return event

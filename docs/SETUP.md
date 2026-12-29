@@ -106,6 +106,8 @@ Opens only on the computer running the gallery. Change the gallery name, passcod
 folders under events or hide them, watch indexing and see who searched and downloaded. Changing the photo
 folder itself still means editing `PHOTOS_PATH` in `.env` and running `./setup.sh`.
 
+Camera preview pictures (the `THMBNL` folders video cameras create) are left out automatically.
+
 ## Looking inside videos
 
 The `indexer` service takes about one frame every few seconds from each video and records the faces it sees.

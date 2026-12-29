@@ -185,6 +185,12 @@ def test_hidden_folders_never_reach_a_guest(client, monkeypatch):
     assert client.get(f"/media/{IDS['alice']}/download").status_code == 404
 
 
+def test_camera_preview_pictures_are_not_photos(monkeypatch):
+    monkeypatch.setattr(faces, "EVENT_MAP", [(["Videos_Raw"], "02_Haldi")])
+    assert faces.event_of("/photos/Videos_Raw/cam/M4ROOT/THMBNL/C0001T01.JPG") == "hide"
+    assert faces.event_of("/photos/Videos_Raw/cam/M4ROOT/CLIP/C0001.MP4") == "02_Haldi"
+
+
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)
