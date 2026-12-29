@@ -62,8 +62,10 @@ fi
 
 [[ -d "$(get PHOTOS_PATH)" ]] || die "Cannot see $(get PHOTOS_PATH). Is the drive plugged in?"
 mkdir -p data/library
+[[ -f event-map.txt ]] || cp event-map.example.txt event-map.txt
 
 docker compose up -d --build --remove-orphans
+docker compose restart finder   # re-read event-map.txt
 docker compose run --rm --no-deps \
   -e ADMIN_EMAIL="$(get ADMIN_EMAIL)" -e ADMIN_PASSWORD="$(get ADMIN_PASSWORD)" \
   -e DB_PASSWORD="$(get DB_PASSWORD)" \

@@ -163,6 +163,17 @@ def test_results_survive_a_page_reload(client):
     assert client.get("/api/results").json() == found
 
 
+def test_folders_can_be_mapped_to_events(tmp_path, monkeypatch):
+    rules = tmp_path / "event-map.txt"
+    rules.write_text("# note = ignored\nVideos_Raw = Other videos\nVideos_Raw/01-11 cam = 02_Haldi\n")
+    monkeypatch.setattr(faces, "EVENT_MAP", faces.load_event_map(str(rules)))
+    assert faces.event_of("/photos/Videos_Raw /01-11 cam/M4ROOT/CLIP/C1.MP4") == "02_Haldi"
+    assert faces.event_of("/photos/Videos_Raw/03-11/C2.MP4") == "Other videos"
+    assert faces.event_of("/photos/01_Engagement /a.jpg") == "01_Engagement"
+    assert faces.event_of("/photos/a.jpg") == "Other"
+    assert faces.load_event_map(str(tmp_path / "missing")) == []
+
+
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)

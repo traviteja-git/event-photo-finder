@@ -42,6 +42,9 @@ This picks up faces that were too early to be grouped.
 > and `02_Haldi`. Files that are not in a folder appear under **Other**.
 > Leading numbers set the tab order and are hidden: `02_Haldi` is shown as **Haldi**.
 
+**Videos kept in a separate folder?** List them in `event-map.txt`, one `folder = event` per line,
+so they appear under the right tab. See `event-map.example.txt`, then run `./setup.sh` again.
+
 ## 4. Test with your own face
 
 Open http://localhost:8080, enter the passcode, take a selfie.

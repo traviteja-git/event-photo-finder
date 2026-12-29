@@ -46,10 +46,32 @@ ORDER BY a."localDateTime", a."originalFileName"
 """
 
 
+def load_event_map(file: str) -> list[tuple[list[str], str]]:
+    """Read lines like `Videos_Raw/01-11-2025 ... = 02_Haldi and Sangeeth` (see event-map.example.txt)."""
+    try:
+        with open(file, encoding="utf-8-sig") as fh:
+            lines = fh.read().splitlines()
+    except (FileNotFoundError, IsADirectoryError):
+        return []
+    rules = []
+    for line in lines:
+        folder, sep, event = line.partition("=")
+        parts = [p.strip() for p in folder.strip().strip("/").split("/")]
+        if sep and not folder.lstrip().startswith("#") and parts[0] and event.strip():
+            rules.append((parts, event.strip()))
+    return sorted(rules, key=lambda rule: -len(rule[0]))  # the most specific folder wins
+
+
+EVENT_MAP = load_event_map(os.getenv("EVENT_MAP_FILE", "/config/event-map.txt"))
+
+
 def event_of(path: str) -> str:
-    """The first folder inside your photo folder, e.g. /photos/02_Haldi/cam1/a.jpg -> 02_Haldi."""
-    parts = path.removeprefix("/photos/").split("/")
-    return parts[0].strip() if len(parts) > 1 else "Other"
+    """The mapped event, else the first folder inside your photo folder: /photos/02_Haldi/a.jpg -> 02_Haldi."""
+    folders = [p.strip() for p in path.removeprefix("/photos/").split("/")[:-1]]
+    for parts, event in EVENT_MAP:
+        if folders[: len(parts)] == parts:
+            return event
+    return folders[0] if folders else "Other"
 
 
 class SelfieError(Exception):
