@@ -118,3 +118,8 @@ Immich's face model is licensed for non-commercial research only. Set `FACE_ENGI
 `./setup.sh` to use OpenCV's YuNet (MIT) and SFace (Apache-2.0) instead. Photos and videos are indexed again,
 accuracy may differ, so test it on your own pictures. Check the licences yourself, including for the data the
 models were trained on; this is not legal advice.
+
+## Two functions in one folder
+
+On your page, under **Split an event by time**, pick the event, choose the time the second function starts and
+name both parts. It uses the time each file was taken, so check that the camera clocks were right.

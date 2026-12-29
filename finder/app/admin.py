@@ -3,6 +3,7 @@ It runs as its own service, published only on the owner's computer (127.0.0.1) a
 
 import os
 import time
+from datetime import datetime
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
@@ -103,11 +104,52 @@ def save(values: dict):  # JSON only, so another website cannot post it without 
         saved["passcode"] = passcode
     default = engine.default_distance() if engine.NAME == "opencv" else float(os.getenv("MATCH_THRESHOLD", "0.5"))
     # Keep the other model's strictness; store this one only if it differs from the default.
-    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_")}
+    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k == "splits"}
     saved.pop(f"threshold_{engine.NAME}", None)
     if abs(threshold - default) > 0.001:
         saved[f"threshold_{engine.NAME}"] = threshold
     store.save_settings(saved)
+    return {"ok": True}
+
+
+def timed_library() -> list:
+    with psycopg.connect(faces.dsn()) as db:
+        return db.execute(
+            'SELECT type, "originalPath", "localDateTime" FROM asset'
+            " WHERE \"deletedAt\" IS NULL AND visibility = 'timeline'").fetchall()
+
+
+@app.get("/api/timeline")
+def timeline(event: str):
+    """Files per hour in one event, to help choose where to split it."""
+    hours: dict[str, list[int]] = {}
+    for kind, path, taken in timed_library():
+        if taken and faces.event_of(path) == event:
+            key = faces.wall_clock(taken).strftime("%Y-%m-%d %H:00")
+            hours.setdefault(key, [0, 0])[kind == "VIDEO"] += 1
+    return {"hours": [{"hour": h, "photos": p, "videos": v} for h, (p, v) in sorted(hours.items())],
+            "split": store.settings().get("splits", {}).get(event)}
+
+
+@app.post("/api/split")
+def split(values: dict):
+    """Divide one event in two at a time. An empty time removes the split."""
+    event, at = str(values.get("event", "")), str(values.get("at", "")).strip()
+    saved = store.settings()
+    splits = saved.get("splits", {})
+    if not at:
+        splits.pop(event, None)
+    else:
+        before, after = (str(values.get(k, "")).strip()[:80] for k in ("before", "after"))
+        try:
+            when = datetime.fromisoformat(at)
+            shift = float(values.get("videoShift") or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "Choose a date and time.")
+        if when.tzinfo or not event or not before or not after or not -14 <= shift <= 14:
+            raise HTTPException(422, "Fill in the event, the time and both names.")
+        splits[event] = {"at": at, "before": before, "after": after, "videoShift": shift}
+    store.save_settings(saved | {"splits": splits})
     return {"ok": True}
 
 

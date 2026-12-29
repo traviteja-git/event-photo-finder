@@ -50,6 +50,23 @@
   </form>
   <p id="message" role="status"></p>
 
+  <h2>Split an event by time</h2>
+  <p class="muted">For two functions saved in one folder. Pick the event, then choose the time where the second one
+    starts, usually the quiet gap in the table. Nothing on your drive changes.</p>
+  <form id="split">
+    <label for="event">Event</label><select id="event"></select>
+    <div class="scroll"><table><thead><tr><th>Hour taken</th><th>Photos</th><th>Videos</th></tr></thead>
+      <tbody id="hours"></tbody></table></div>
+    <label for="at">The second function starts at</label><input id="at" type="datetime-local">
+    <label for="before">Name before that time</label><input id="before" maxlength="80" placeholder="Haldi">
+    <label for="after">Name from that time</label><input id="after" maxlength="80" placeholder="Sangeeth">
+    <label for="shift">Add hours to video times (only if the video column looks shifted, e.g. 5.5)</label>
+    <input id="shift" type="number" step="0.5" min="-14" max="14" value="0">
+    <button>Save split</button>
+    <button id="unsplit" type="button">Remove split</button>
+  </form>
+  <p id="splitmessage" role="status"></p>
+
   <h2>Activity (last 30 days)</h2>
   <p class="muted">Names are what guests typed, so they are not verified. Selfies are never stored.</p>
   <div class="scroll"><table><thead><tr><th>Guest</th><th>Last seen</th><th>Searches</th><th>Failed</th><th>Downloads</th>
@@ -85,7 +102,30 @@ async function setup() {
     input.setAttribute('aria-label', `Event for ${f.folder}`);
     return row([f.folder, f.files.toLocaleString(), f.now, input]);
   }));
+  const chosen = $('event').value;
+  $('event').replaceChildren(...[...new Set(s.folders.map(f => f.now))].filter(n => n !== 'hide').map(n => new Option(n)));
+  if ([...$('event').options].some(o => o.value === chosen)) $('event').value = chosen;
+  if ($('event').value) await timeline();
 }
+
+async function timeline() {
+  const t = await get(`api/timeline?${new URLSearchParams({ event: $('event').value })}`);
+  $('hours').replaceChildren(...t.hours.map(x => row([x.hour, x.photos, x.videos])));
+  $('at').value = t.split?.at ?? ''; $('before').value = t.split?.before ?? '';
+  $('after').value = t.split?.after ?? ''; $('shift').value = t.split?.videoShift ?? 0;
+}
+async function split(at) {
+  try {
+    await send('api/split', { event: $('event').value, at, before: $('before').value, after: $('after').value,
+      videoShift: $('shift').value });
+    await timeline();
+    $('splitmessage').textContent = 'Saved. Guests see the change on their next selfie.';
+  } catch (err) { $('splitmessage').textContent = err.message; }
+}
+$('event').onchange = () => timeline();
+$('split').onsubmit = e => { e.preventDefault(); if ($('at').value) split($('at').value);
+  else $('splitmessage').textContent = 'Choose a date and time.'; };
+$('unsplit').onclick = () => split('');
 
 async function status() {
   try {

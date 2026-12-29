@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
 import psycopg
 
@@ -95,6 +96,20 @@ def event_of(path: str) -> str:
     return folders[0] if folders else "Others"
 
 
+def wall_clock(taken: datetime) -> datetime:
+    """Immich keeps the camera's local time in a UTC column."""
+    return taken.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def split_event(event: str, taken: datetime | None, video: bool) -> str:
+    """One folder holding two functions is divided at a time the owner chose."""
+    rule = store.settings().get("splits", {}).get(event)
+    if not rule or not taken:
+        return event
+    clock = wall_clock(taken) + timedelta(hours=rule.get("videoShift", 0) if video else 0)
+    return rule["before"] if clock < datetime.fromisoformat(rule["at"]) else rule["after"]
+
+
 class SelfieError(Exception):
     pass
 
@@ -143,7 +158,7 @@ def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> l
         rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums}).fetchall()
     hashed = store.hashes([r[0] for r in rows])
     found = [
-        {"id": i, "video": kind == "VIDEO", "name": name, "event": event_of(path),
+        {"id": i, "video": kind == "VIDEO", "name": name, "event": split_event(event_of(path), taken, kind == "VIDEO"),
          "time": taken.timestamp() if taken else 0, "score": scores.get(i, 0), "hash": hashed.get(i)}
         for i, kind, name, path, taken in rows
     ]

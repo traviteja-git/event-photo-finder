@@ -246,6 +246,24 @@ def test_owner_settings_apply_without_a_restart(client):
     assert {"folder": "01_Haldi/cam", "files": 1, "event": "", "now": "hide"} in owner.get("/api/setup").json()["folders"]
 
 
+def test_one_folder_can_be_split_into_two_functions_by_time(client):
+    owner = TestClient(admin.app, base_url="http://localhost:8081")
+    hours = owner.get("/api/timeline", params={"event": "01_Haldi"}).json()["hours"]
+    assert hours[0]["photos"] == 1
+    rule = {"event": "01_Haldi", "at": "2000-01-01T17:00", "before": "Haldi", "after": "Sangeeth"}
+    assert owner.post("/api/split", json=rule).status_code == 200
+    enter(client)
+    assert "Sangeeth" in [e["name"] for e in selfie(client).json()["events"]]
+    assert owner.post("/api/split", json=rule | {"at": "2999-01-01T00:00"}).status_code == 200
+    assert "Haldi" in [e["name"] for e in selfie(client).json()["events"]]
+    keep = {"gallery": "G", "passcode": "testpass123", "threshold": 0.5, "folders": {}}
+    assert owner.post("/api/setup", json=keep).status_code == 200
+    assert store.settings()["splits"]  # saving other settings keeps the split
+    assert owner.post("/api/split", json=rule | {"before": ""}).status_code == 422
+    assert owner.post("/api/split", json={"event": "01_Haldi", "at": ""}).status_code == 200
+    assert "01_Haldi" in [e["name"] for e in selfie(client).json()["events"]]
+
+
 def test_owner_page_is_for_this_computer_only():
     assert TestClient(admin.app, base_url="http://evil.example").get("/api/setup").status_code == 403
     assert TestClient(main.app).get("/api/setup").status_code == 404
