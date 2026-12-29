@@ -114,6 +114,10 @@ def match(request: Request, selfie: UploadFile = File(), sid: str | None = Cooki
     except faces.SelfieError as err:
         raise HTTPException(422, str(err))
     current["assets"] = {a["id"]: a for a in found}
+    return summary(found)
+
+
+def summary(found) -> dict:
     events: dict[str, dict] = {}
     for a in found:
         row = events.setdefault(a["event"], {"name": a["event"], "photos": 0, "videos": 0})
@@ -127,6 +131,12 @@ def selection(sid: str | None, event: str | None, video: bool) -> list[dict]:
         a for a in session(sid)["assets"].values()
         if a["video"] == video and (event is None or a["event"] == event)
     ]
+
+
+@app.get("/api/results")
+def results(sid: str | None = Cookie(None)):
+    """Lets a reloaded page pick up where the guest left off."""
+    return summary(session(sid)["assets"].values())
 
 
 @app.get("/api/assets")

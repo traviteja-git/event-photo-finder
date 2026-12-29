@@ -8,20 +8,44 @@
 <style>
   :root { color-scheme: light dark; --accent: #a3265a; }
   * { box-sizing: border-box; }
-  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px; }
-  h1 { font-size: 1.6rem; margin: 0 0 4px; }
-  section { margin-top: 24px; }
-  input[type=password], button, .button {
-    font: inherit; padding: 12px 16px; border-radius: 10px; border: 1px solid #8886; width: 100%; }
-  button, .button { background: var(--accent); color: #fff; border: 0; cursor: pointer;
-    display: block; text-align: center; text-decoration: none; margin-top: 12px; }
-  #status { min-height: 1.5em; margin-top: 12px; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px 48px; }
+  header { text-align: center; }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 4px; }
+  header p { margin: 0; opacity: .75; }
+  .panel { max-width: 420px; margin: 24px auto 0; padding: 20px; border: 1px solid #8884; border-radius: 18px;
+    text-align: center; }
+  .panel h2 { font-size: 1.15rem; margin: 0 0 8px; }
+  input:not([type=file], [type=checkbox]) { font: inherit; width: 100%; padding: 14px 16px; border-radius: 12px;
+    border: 1px solid #8888; text-align: center; }
+  button, .button { font: inherit; font-weight: 600; width: 100%; padding: 14px 16px; border-radius: 12px; border: 0;
+    background: var(--accent); color: #fff; cursor: pointer; display: block; text-align: center;
+    text-decoration: none; margin-top: 12px; }
+  .secondary { background: transparent; color: inherit; border: 1px solid #8888; }
+  button:disabled { opacity: .5; }
+  button:focus-visible, label:focus-within, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .check { display: inline-flex; gap: 8px; align-items: center; margin-top: 10px; font-size: .9rem; }
+  .file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .face { font-size: 56px; line-height: 1; margin-bottom: 8px; }
+  .tips { text-align: left; margin: 0 auto 4px; padding-left: 22px; width: fit-content; }
+  #me { width: 96px; height: 96px; border-radius: 99px; object-fit: cover; margin: 0 auto 8px; display: block; }
+  .busy #me { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; transform: scale(.95); } }
+  .busy .actions, .busy .tips, .busy h2, .busy .face { display: none; }
+  .done .tips, .done h2, .done .face { display: none; }
+  .done#finder { border: 0; padding: 0; margin-top: 16px; }
+  .done #me { width: 64px; height: 64px; }
+  .done .actions { display: flex; gap: 8px; }
+  .done .actions .button { margin: 0; font-size: .95rem; padding: 10px; display: grid; place-items: center; }
+  .done .privacy { display: none; }
+  #status { min-height: 1.5em; margin: 16px auto 0; max-width: 420px; text-align: center; font-weight: 600; }
+  #status.error { padding: 12px 16px; border-radius: 12px; background: #c6282822; border: 1px solid #c6282888; }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 16px; }
   figure { margin: 0; position: relative; }
   figure img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
   figcaption a { color: inherit; font-size: .9rem; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .chips button { width: auto; margin: 0; padding: 8px 14px; border-radius: 99px; background: transparent;
+  .filters { position: sticky; top: 0; z-index: 1; background: Canvas; padding: 8px 0; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
+  .chips button { flex: none; font-weight: 400; width: auto; margin: 0; padding: 8px 14px; border-radius: 99px; background: transparent;
     color: inherit; border: 1px solid #8886; }
   .chips button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
   #zips a { display: inline-block; margin: 12px 12px 0 0; color: inherit; }
@@ -37,33 +61,51 @@
   dialog nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
   dialog nav button, dialog nav .button { width: auto; margin: 0; padding: 10px 16px; }
   [hidden] { display: none !important; }
-  small { opacity: .75; }
+  small { display: block; opacity: .7; margin-top: 12px; }
 </style>
 </head>
 <body>
-  <h1 id="title">Find your photos</h1>
-  <p>Take one selfie and get the photos you are in.</p>
+  <header>
+    <h1 id="title">Find your photos</h1>
+    <p>Take a selfie. Get every photo you are in.</p>
+  </header>
 
-  <section id="gate">
+  <section id="gate" class="panel">
+    <h2>Enter your passcode</h2>
+    <p>It is in the message that came with this link.</p>
     <form id="enter">
-      <input type="password" name="passcode" placeholder="Passcode from your invite" required autocomplete="off">
+      <input id="passcode" type="password" name="passcode" aria-label="Passcode" placeholder="Passcode"
+        required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="check"><input id="reveal" type="checkbox"> Show passcode</label>
       <button>Continue</button>
     </form>
   </section>
 
-  <section id="finder" hidden>
-    <label class="button">📸 Take a selfie
-      <input type="file" id="selfie" accept="image/*" capture="user" hidden>
-    </label>
-    <p><small>Your selfie is used only to search and is not saved.
-      Please use only your own face.</small></p>
+  <section id="finder" class="panel" hidden>
+    <div class="face" aria-hidden="true">🤳</div>
+    <img id="me" alt="Your selfie" hidden>
+    <h2>Now, one selfie</h2>
+    <ul class="tips">
+      <li>Only you in the picture</li>
+      <li>Face the camera, in good light</li>
+      <li>Take off sunglasses or a mask</li>
+    </ul>
+    <div class="actions">
+      <label class="button"><input class="file" type="file" id="selfie" accept="image/*" capture="user">
+        <span id="take">📸 Take a selfie</span></label>
+      <label class="button secondary"><input class="file" type="file" id="upload" accept="image/*">
+        🖼️ Upload a photo</label>
+    </div>
+    <small class="privacy">Your selfie is used only to search and is not saved. Please use only your own face.</small>
   </section>
 
   <p id="status" role="status"></p>
 
   <section id="results" hidden>
-    <div id="events" class="chips" role="group" aria-label="Event"></div>
-    <div id="kinds" class="chips" role="group" aria-label="Photos or videos"></div>
+    <div class="filters">
+      <div id="events" class="chips" role="group" aria-label="Event"></div>
+      <div id="kinds" class="chips" role="group" aria-label="Photos or videos"></div>
+    </div>
     <div id="zips"></div>
     <div id="grid"></div>
     <button id="more" type="button" hidden>Load more</button>
@@ -81,54 +123,92 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const say = text => { $('status').textContent = text; };
+const say = (text, error = false) => {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', error);
+};
+
+function screen(signedIn) {
+  $('gate').hidden = signedIn; $('finder').hidden = !signedIn;
+  if (!signedIn) $('results').hidden = true;
+}
 
 fetch('api/info').then(r => r.json()).then(i => { $('title').textContent = document.title = i.gallery; });
 
 async function post(url, body) {
   const res = await fetch(url, { method: 'POST', body });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { $('gate').hidden = false; $('finder').hidden = true; }
+  if (res.status === 401) screen(false);
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.');
   return data;
 }
+
+$('reveal').onchange = e => { $('passcode').type = e.target.checked ? 'text' : 'password'; };
 
 $('enter').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await post('api/enter', new FormData(e.target));
-    $('gate').hidden = true; $('finder').hidden = false; say('');
-  } catch (err) { say(err.message); }
+    screen(true); say('');
+  } catch (err) { say(err.message, true); }
 });
 
 let events = [], partSize = 200, chosen = null, video = false, view = 0;
 
-$('selfie').addEventListener('change', async e => {
+async function present(data) {
+  events = data.events; partSize = data.zipPartSize ?? partSize; chosen = null;
+  const photos = sum(events, 'photos'), videos = sum(events, 'videos');
+  video = !photos && videos > 0;
+  const found = photos + videos > 0;
+  $('results').hidden = !found;
+  $('finder').classList.toggle('done', found);
+  $('take').textContent = found ? '📸 New selfie' : '📸 Take a selfie';
+  if (found) {
+    say(`🎉 Found you in ${photos} photo(s) and ${videos} video(s).`);
+    await show();
+  } else {
+    say('No matches yet. Try again, facing the camera in good light.', true);
+  }
+}
+
+async function search(e) {
   const file = e.target.files[0];
+  e.target.value = '';
   if (!file) return;
   const body = new FormData();
   body.append('selfie', file);
+  URL.revokeObjectURL($('me').src);
+  $('me').src = URL.createObjectURL(file);
+  $('me').hidden = false;
+  $('finder').classList.remove('done');
+  $('finder').classList.add('busy');
   $('results').hidden = true;
-  say('Searching… this can take a few seconds.');
+  say('Looking for you… this can take a few seconds.');
   try {
-    const data = await post('api/match', body);
-    events = data.events; partSize = data.zipPartSize; chosen = null;
-    const photos = sum(events, 'photos'), videos = sum(events, 'videos');
-    video = !photos && videos > 0;
-    $('results').hidden = !(photos + videos);
-    say(photos + videos ? `Found ${photos} photo(s) and ${videos} video(s).`
-                        : 'No matches. Try another selfie, facing the camera in good light.');
-    if (photos + videos) await show();
-  } catch (err) { say(err.message); }
-  e.target.value = '';
-});
+    await present(await post('api/match', body));
+  } catch (err) {
+    say(err.message, true);
+  } finally {
+    $('finder').classList.remove('busy');
+  }
+}
+$('selfie').addEventListener('change', search);
+$('upload').addEventListener('change', search);
+
+// After a refresh, skip the passcode and show the last results if the visit is still open.
+fetch('api/results').then(async res => {
+  if (!res.ok) return;
+  const data = await res.json();
+  screen(true);
+  if (data.events.length) await present(data);
+}).catch(() => {});
 
 const sum = (list, key) => list.reduce((n, item) => n + item[key], 0);
 
 function chip(label, pressed, pick) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', pressed);
-  b.onclick = () => { pick(); show().catch(err => say(err.message)); };
+  b.onclick = () => { pick(); show().catch(err => say(err.message, true)); };
   return b;
 }
 
@@ -167,7 +247,7 @@ async function loadMore() {
   const res = await fetch(`api/assets?${params({ video, offset: $('grid').childElementCount })}`);
   if (mine !== view) return;  // the guest switched tabs while this was loading
   $('more').disabled = false;
-  if (res.status === 401) { $('gate').hidden = false; $('finder').hidden = true; $('results').hidden = true; }
+  if (res.status === 401) screen(false);
   if (!res.ok) throw new Error('Could not load more. Please try again.');
   const { total, assets } = await res.json();
   if (mine !== view) return;
@@ -175,7 +255,7 @@ async function loadMore() {
   $('more').hidden = $('grid').childElementCount >= total;
 }
 
-$('more').addEventListener('click', () => loadMore().catch(err => { $('more').disabled = false; say(err.message); }));
+$('more').addEventListener('click', () => loadMore().catch(err => { $('more').disabled = false; say(err.message, true); }));
 
 let shown = null;  // the card open in the viewer
 

@@ -155,6 +155,14 @@ def test_only_small_images_may_be_cached(client):
         assert "no-store" in client.get(url).headers["cache-control"]
 
 
+def test_results_survive_a_page_reload(client):
+    assert client.get("/api/results").status_code == 401
+    enter(client)
+    assert client.get("/api/results").json()["events"] == []
+    found = selfie(client).json()
+    assert client.get("/api/results").json() == found
+
+
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)
