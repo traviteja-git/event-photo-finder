@@ -31,24 +31,41 @@
   .busy #me { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .45; transform: scale(.95); } }
   .busy .actions, .busy .tips, .busy h2, .busy .face { display: none; }
-  .done .tips, .done h2, .done .face { display: none; }
-  .done#finder { border: 0; padding: 0; margin-top: 16px; }
-  .done #me { width: 64px; height: 64px; }
+  .done .tips, .done h2, .done .face, .done .privacy, .done .word { display: none; }
+  .done#finder { max-width: none; border: 0; padding: 0; margin-top: 16px; display: flex; gap: 10px; align-items: center;
+    text-align: left; }
+  .done #me { width: 48px; height: 48px; margin: 0; flex: none; }
+  #summary { display: none; margin: 0; flex: 1; font-weight: 600; line-height: 1.3; }
+  .done #summary { display: block; }
   .done .actions { display: flex; gap: 8px; }
-  .done .actions .button { margin: 0; font-size: .95rem; padding: 10px; display: grid; place-items: center; }
-  .done .privacy { display: none; }
+  .done .actions .button { width: 48px; height: 48px; margin: 0; padding: 0; display: grid; place-items: center; }
+  body:has(#finder.done) header p { display: none; }
+  body:has(#finder.done) h1 { font-size: 1.25rem; }
   #status { min-height: 1.5em; margin: 16px auto 0; max-width: 420px; text-align: center; font-weight: 600; }
+  #status:empty { display: none; }
   #status.error { padding: 12px 16px; border-radius: 12px; background: #c6282822; border: 1px solid #c6282888; }
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 16px; }
-  figure { margin: 0; position: relative; }
-  figure img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
-  figcaption a { color: inherit; font-size: .9rem; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 4px -13px 0; }
+  @media (min-width: 640px) { #grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin-inline: 0; } }
+  figure { margin: 0; }
+  figure img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #8882; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px; }
+  #kinds { display: flex; border: 1px solid #8886; border-radius: 99px; padding: 2px; }
+  #kinds button { width: auto; margin: 0; padding: 6px 12px; border-radius: 99px; background: transparent; color: inherit;
+    font-size: .9rem; font-weight: 400; }
+  #kinds button[aria-pressed=true] { background: var(--accent); color: #fff; }
+  #zipbox { position: relative; font-size: .9rem; }
+  #zipbox summary { cursor: pointer; list-style: none; border: 1px solid #8886; border-radius: 99px; padding: 8px 14px; }
+  #zipbox summary::-webkit-details-marker { display: none; }
+  #zips { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; max-height: 50vh; overflow-y: auto;
+    background: Canvas; border: 1px solid #8886; border-radius: 12px; box-shadow: 0 8px 24px #0006; }
+  #zips a { display: block; padding: 12px 16px; color: inherit; text-decoration: none; }
+  #zips a + a { border-top: 1px solid #8884; }
+  .hint { margin: 2px 4px; }
   .filters { position: sticky; top: 0; z-index: 1; background: Canvas; padding: 8px 0; }
   .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
-  .chips button { flex: none; font-weight: 400; width: auto; margin: 0; padding: 8px 14px; border-radius: 99px; background: transparent;
+  .chips button { flex: none; font-weight: 400; width: auto; margin: 0; padding: 6px 12px; font-size: .9rem; border-radius: 99px; background: transparent;
     color: inherit; border: 1px solid #8886; }
   .chips button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #zips a { display: inline-block; margin: 12px 12px 0 0; color: inherit; }
   figure > button { all: unset; cursor: pointer; display: block; width: 100%; position: relative; }
   figure > button:focus-visible { outline: 3px solid var(--accent); }
   .play { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; border-radius: 99px;
@@ -90,11 +107,12 @@
       <li>Face the camera, in good light</li>
       <li>Take off sunglasses or a mask</li>
     </ul>
+    <p id="summary" role="status"></p>
     <div class="actions">
-      <label class="button"><input class="file" type="file" id="selfie" accept="image/*" capture="user">
-        <span id="take">📸 Take a selfie</span></label>
-      <label class="button secondary"><input class="file" type="file" id="upload" accept="image/*">
-        🖼️ Upload a photo</label>
+      <label class="button"><input class="file" type="file" id="selfie" accept="image/*" capture="user" aria-label="Take a selfie">
+        <span aria-hidden="true">📸 <span class="word">Take a selfie</span></span></label>
+      <label class="button secondary"><input class="file" type="file" id="upload" accept="image/*" aria-label="Upload a photo">
+        <span aria-hidden="true">🖼️ <span class="word">Upload a photo</span></span></label>
     </div>
     <small class="privacy">Your selfie is used only to search and is not saved. Please use only your own face.</small>
   </section>
@@ -104,9 +122,12 @@
   <section id="results" hidden>
     <div class="filters">
       <div id="events" class="chips" role="group" aria-label="Event"></div>
-      <div id="kinds" class="chips" role="group" aria-label="Photos or videos"></div>
+      <div class="toolbar">
+        <div id="kinds" role="group" aria-label="Photos or videos"></div>
+        <details id="zipbox"><summary>⬇ ZIP</summary><div id="zips"></div></details>
+      </div>
     </div>
-    <div id="zips"></div>
+    <small class="hint">Tap a picture to view and download it.</small>
     <div id="grid"></div>
     <button id="more" type="button" hidden>Load more</button>
   </section>
@@ -162,9 +183,9 @@ async function present(data) {
   const found = photos + videos > 0;
   $('results').hidden = !found;
   $('finder').classList.toggle('done', found);
-  $('take').textContent = found ? '📸 New selfie' : '📸 Take a selfie';
   if (found) {
-    say(`🎉 Found you in ${photos} photo(s) and ${videos} video(s).`);
+    say('');
+    $('summary').textContent = `🎉 Found you! ${photos.toLocaleString()} photos · ${videos.toLocaleString()} videos`;
     await show();
   } else {
     say('No matches yet. Try again, facing the camera in good light.', true);
@@ -235,9 +256,12 @@ async function show() {
   $('zips').replaceChildren(...Array.from({ length: parts }, (_, i) => {
     const a = document.createElement('a');
     a.href = `download-photos.zip?${params({ part: i + 1 })}`;
-    a.textContent = parts === 1 ? 'Download these as ZIP' : `ZIP part ${i + 1} of ${parts}`;
+    const first = i * partSize + 1, last = Math.min((i + 1) * partSize, sum(scope, 'photos'));
+    a.textContent = `Photos ${first.toLocaleString()} – ${last.toLocaleString()}`;
     return a;
   }));
+  $('zipbox').hidden = !parts;
+  $('zipbox').open = false;
   $('grid').replaceChildren();
   $('more').hidden = true;
   view += 1;
@@ -317,12 +341,7 @@ function card(a) {
   retry(img, `media/${a.id}/thumb`);
   view.append(img);
   if (a.video) view.append(Object.assign(document.createElement('span'), { className: 'play', textContent: '▶' }));
-  const cap = document.createElement('figcaption');
-  const link = document.createElement('a');
-  link.href = `media/${a.id}/download`;
-  link.textContent = 'Download';
-  cap.append(link);
-  fig.append(view, cap);
+  fig.append(view);
   return fig;
 }
 </script>
