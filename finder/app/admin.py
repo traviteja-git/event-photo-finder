@@ -40,11 +40,11 @@ def library() -> list[tuple[str, str, str]]:
 
 
 def folder_list(paths: list[str]) -> list[dict]:
-    """Every folder up to two levels deep, with how many files it holds."""
+    """Every folder up to three levels deep, with how many files it holds."""
     counts: dict[str, int] = {}
     for path in paths:
         parts = [p.strip() for p in path.removeprefix("/photos/").split("/")[:-1]]
-        for depth in (1, 2):
+        for depth in (1, 2, 3):
             if len(parts) >= depth:
                 key = "/".join(parts[:depth])
                 counts[key] = counts.get(key, 0) + 1
