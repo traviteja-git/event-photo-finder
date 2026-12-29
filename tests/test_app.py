@@ -174,6 +174,13 @@ def test_folders_can_be_mapped_to_events(tmp_path, monkeypatch):
     assert faces.load_event_map(str(tmp_path / "missing")) == []
 
 
+def test_hidden_folders_never_reach_a_guest(client, monkeypatch):
+    monkeypatch.setattr(faces, "EVENT_MAP", [(["01_Haldi"], "hide")])
+    enter(client)
+    assert [e["name"] for e in selfie(client).json()["events"]] == ["02_Reception", "Others"]
+    assert client.get(f"/media/{IDS['alice']}/download").status_code == 404
+
+
 def test_stranger_gets_nothing_not_even_videos(client, monkeypatch):
     monkeypatch.setattr(faces, "embed", lambda image: json.dumps([0.0] * 511 + [1.0]))
     enter(client)

@@ -122,4 +122,5 @@ def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> l
         if not ids:
             return []
         rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums})
-        return [{"id": i, "video": t == "VIDEO", "name": n, "event": event_of(path)} for i, t, n, path in rows]
+        found = [{"id": i, "video": t == "VIDEO", "name": n, "event": event_of(path)} for i, t, n, path in rows]
+        return [a for a in found if a["event"].lower() != "hide"]  # hidden folders never reach a guest

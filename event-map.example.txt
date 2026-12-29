@@ -1,6 +1,7 @@
 # Show the files of one folder under another event's tab. setup.sh copies this to event-map.txt.
 # One rule per line:   folder = event
 # Both are folder names as they appear inside your photo folder. Lines starting with # are ignored.
+# Use `hide` as the event to leave a folder out of the gallery:   06_Private = hide
 # After editing, run ./setup.sh again and take the selfie again.
 #
 # Videos_Raw/01-11-2025 cam1 = 02_Haldi and Sangeeth
