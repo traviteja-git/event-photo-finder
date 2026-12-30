@@ -33,28 +33,29 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
 
 | | |
 |---|---|
-| Selfie search | Guest sees only the photos their face matched |
-| Events | One tab for each top-level folder in your photo folder; photos and videos listed separately |
-| Viewing | Tap to see a photo full screen or play a video before downloading |
-| On a phone | Swipe between photos, and save them straight to the phone, up to 10 at a time |
-| Videos | Looks through each video, not only its cover frame |
+| Selfie search | Guests see only the photos and videos their face matched |
+| Events | One tab for each top-level folder; map other folders to events, hide folders, or split one folder by time |
+| Videos | Finds faces inside videos, not only on the cover frame |
+| Cinematic clips | Optional third list beside Photos and Videos, chosen by file name (for example `C0001.MP4`) |
 | Best first | Close-up and small-group shots come first, and burst shots are grouped |
+| Preview | Full screen, position counter, swipe on a phone, arrow keys on a computer |
+| Downloads | Single files, up to 10 at once to a phone, or ZIPs of up to 200 photos each |
 | Languages | English and Telugu |
-| Owner page | `http://localhost:8081`: name, passcode, folders to events, progress, who searched and downloaded |
+| Owner page | `http://localhost:8081`: name, passcode, events, progress, who searched and downloaded |
 | Daily use | `./photos.sh start`, `stop`, `status`, or double-click `Start.command` on a Mac |
+| Shared albums | Items in an album named in `SHARED_ALBUMS` are shown to every matched guest |
 | Face model | Immich's (non-commercial) by default; `FACE_ENGINE=opencv` uses MIT and Apache-2.0 models |
-| Downloads | Single files, or ZIPs of up to 200 photos each |
-| Videos | Put them in an album and name it in `SHARED_ALBUMS`; every matched guest sees it |
 | Originals | Mounted **read-only**. The app cannot change or delete them |
-| Exposure | Only the selfie page is public. Immich and the database are not |
+| Exposure | Only the selfie page is public. Immich, the owner page and the database are not |
 | Cost | Free and open source. A permanent link needs your own domain |
 
 ## Know the limits before you share
 
 - A selfie is **not proof of identity**. Someone who has the passcode and a clear photo of another guest
   could search with it. Share the passcode only with invited people, and stop the app when you are done.
-- Faces are matched in **photos**, not throughout videos. Use a shared album for videos.
-- Matching is good, not perfect: side profiles, small faces and young children get missed.
+- Matching is good, not perfect: side profiles, small faces and young children get missed, more so in videos.
+- Searching inside a large video library takes many hours, often more than a day. Photos are ready much sooner.
+- Videos play as the camera recorded them. Large 4K files may stutter, and some phones cannot play every format.
 - Your computer must stay **on, awake and connected** to the drive while people use it.
 
 ## Documentation

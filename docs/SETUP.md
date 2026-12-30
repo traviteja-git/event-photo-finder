@@ -56,12 +56,13 @@ Open http://localhost:8080, enter the passcode, take a selfie.
 
 Apply changes with `./setup.sh` again.
 
-## 5. Add videos and group shots
+## 5. Show some items to everyone (optional)
 
-In the admin UI, create an album (for example `Wedding videos`), add the videos, then set:
+Videos in your photo folder are searched by face automatically. To also show certain items to every matched
+guest, such as the edited highlight video or family portraits, create an album in the admin UI, add them, then set:
 
 ```bash
-SHARED_ALBUMS='Wedding videos,Family portraits'
+SHARED_ALBUMS='Highlights,Family portraits'
 ```
 
 Run `./setup.sh` again. Album names must match exactly.
@@ -75,7 +76,7 @@ Follow [CLOUDFLARE.md](CLOUDFLARE.md), then send guests something like:
 
 ## 7. Keep the computer awake
 
-- macOS: keep it plugged in, lid open, and run `caffeinate -dims` in a terminal.
+- macOS: keep it plugged in with the lid open. `./photos.sh start` stops it sleeping.
 - Linux: disable automatic suspend.
 - Windows: set sleep to *Never* while plugged in.
 
@@ -130,4 +131,13 @@ models were trained on; this is not legal advice.
 On your page, under **Split an event by time**, pick the event, choose the time the second function starts and
 name both parts. It uses the time each file was taken, so check that the camera clocks were right. If a video
 camera recorded wrong times but the files show the right "Modified" time, add `"fileTime": 5.5` (your UTC offset)
-to that split in the app's settings.
+to that split with this command, changing `My Event` to the folder you split:
+
+```bash
+docker compose exec -T admin python - <<'PY'
+from app import store
+s = store.settings()
+s["splits"]["My Event"]["fileTime"] = 5.5
+store.save_settings(s)
+PY
+```

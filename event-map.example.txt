@@ -4,5 +4,5 @@
 # Use `hide` as the event to leave a folder out of the gallery:   06_Private = hide
 # After editing, run ./setup.sh again and take the selfie again.
 #
-# Videos_Raw/01-11-2025 cam1 = 02_Haldi and Sangeeth
-# Videos_Raw/02-11-2025 = 05_Wedding
+# Videos/camera1 = 02_Ceremony
+# Videos/camera2 = 03_Reception
