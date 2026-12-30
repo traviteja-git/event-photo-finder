@@ -149,7 +149,8 @@ def split(values: dict):
             raise HTTPException(422, "Choose a date and time.")
         if when.tzinfo or not event or not before or not after or not -14 <= shift <= 14:
             raise HTTPException(422, "Fill in the event, the time and both names.")
-        splits[event] = {"at": at, "before": before, "after": after, "videoShift": shift}
+        keep = {k: v for k, v in splits.get(event, {}).items() if k == "fileTime"}
+        splits[event] = {"at": at, "before": before, "after": after, "videoShift": shift} | keep
     store.save_settings(saved | {"splits": splits})
     return {"ok": True}
 

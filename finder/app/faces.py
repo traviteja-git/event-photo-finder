@@ -103,12 +103,17 @@ def wall_clock(taken: datetime) -> datetime:
     return taken.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def split_event(event: str, taken: datetime | None, video: bool) -> str:
-    """One folder holding two functions is divided at a time the owner chose."""
+def split_event(event: str, taken: datetime | None, video: bool, filed: float | None = None) -> str:
+    """One folder holding two functions is divided at a time the owner chose.
+    A rule with `fileTime` (your UTC offset in hours) dates videos by the file itself, for cameras whose
+    recorded time is unreliable."""
     rule = store.settings().get("splits", {}).get(event)
-    if not rule or not taken:
+    if rule and video and filed is not None and "fileTime" in rule:
+        clock = wall_clock(datetime.fromtimestamp(filed, timezone.utc)) + timedelta(hours=rule["fileTime"])
+    elif rule and taken:
+        clock = wall_clock(taken) + timedelta(hours=rule.get("videoShift", 0) if video else 0)
+    else:
         return event
-    clock = wall_clock(taken) + timedelta(hours=rule.get("videoShift", 0) if video else 0)
     return rule["before"] if clock < datetime.fromisoformat(rule["at"]) else rule["after"]
 
 
@@ -159,8 +164,9 @@ def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> l
             return []
         rows = db.execute(ASSETS_SQL, {"ids": ids, "albums": albums}).fetchall()
     hashed = store.hashes([r[0] for r in rows])
+    filed = store.file_times()
     found = [
-        {"id": i, "video": kind == "VIDEO", "name": name, "event": split_event(event_of(path), taken, kind == "VIDEO"),
+        {"id": i, "video": kind == "VIDEO", "name": name, "event": split_event(event_of(path), taken, kind == "VIDEO", filed.get(i)),
          "time": taken.timestamp() if taken else 0, "score": scores.get(i, 0), "hash": hashed.get(i)}
         for i, kind, name, path, taken in rows
     ]

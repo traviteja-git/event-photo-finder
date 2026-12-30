@@ -120,7 +120,8 @@ def queue(todo: list) -> list:
         _, kind, path, *taken = asset
         if kind != "VIDEO":
             return (1, 0, 0)
-        event = faces.split_event(faces.event_of(path), taken[0] if taken else None, True).lower()
+        filed = os.path.getmtime(path) if os.path.exists(path) else None
+        event = faces.split_event(faces.event_of(path), taken[0] if taken else None, True, filed).lower()
         rank = next((n for n, word in enumerate(first) if word in event), len(first))
         return (0, rank, -os.path.getsize(path) if os.path.exists(path) else 0)
 
@@ -133,7 +134,8 @@ def wanted(kind: str, path: str, taken=None) -> bool:
     only = [word.lower() for word in store.settings().get("videos_only", [])]
     if kind != "VIDEO" or not only:
         return True
-    event = faces.split_event(faces.event_of(path), taken, True).lower()
+    filed = os.path.getmtime(path) if os.path.exists(path) else None
+    event = faces.split_event(faces.event_of(path), taken, True, filed).lower()
     return any(word in event for word in only)
 
 
@@ -143,6 +145,7 @@ def one_pass() -> int:
         assets = db.execute(TODO_SQL).fetchall()
     if assets:
         recheck_old_videos(assets)
+    store.save_file_times([(a, os.path.getmtime(p)) for a, kind, p, *_ in assets if kind == "VIDEO" and os.path.exists(p)])
     done = {r[0] for r in store.run("SELECT asset FROM done WHERE engine=?", (engine.NAME,))}
     todo = queue([a for a in assets if a[0] not in done])
     handled = waiting = 0

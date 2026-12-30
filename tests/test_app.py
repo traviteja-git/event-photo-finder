@@ -270,6 +270,23 @@ def test_one_folder_can_be_split_into_two_functions_by_time(client):
     assert "01_Haldi" in [e["name"] for e in selfie(client).json()["events"]]
 
 
+def test_videos_can_be_split_by_the_file_time():
+    from datetime import datetime, timezone
+
+    rule = {"at": "2025-11-01T17:00", "before": "Haldi", "after": "Sangeeth", "fileTime": 5.5}
+    store.save_settings({"splits": {"E": rule}})
+    wrong = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)  # what the camera recorded
+    evening = datetime(2025, 11, 1, 13, 0, tzinfo=timezone.utc).timestamp()  # 18:30 in India
+    assert faces.split_event("E", wrong, True, evening) == "Sangeeth"
+    assert faces.split_event("E", wrong, True, evening - 4 * 3600) == "Haldi"
+    assert faces.split_event("E", wrong, False, evening) == "Haldi"  # photos keep their own time
+    assert faces.split_event("E", wrong, True) == "Haldi"  # no file time known yet
+    owner = TestClient(admin.app, base_url="http://localhost:8081")
+    assert owner.post("/api/split", json=rule | {"event": "E", "fileTime": 0}).status_code == 200
+    assert store.settings()["splits"]["E"]["fileTime"] == 5.5
+    store.SETTINGS.unlink()
+
+
 def test_owner_page_is_for_this_computer_only():
     assert TestClient(admin.app, base_url="http://evil.example").get("/api/setup").status_code == 403
     assert TestClient(main.app).get("/api/setup").status_code == 404

@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS face (asset TEXT, engine TEXT, emb BLOB, size REAL, f
 CREATE INDEX IF NOT EXISTS face_engine ON face (engine);
 CREATE TABLE IF NOT EXISTS hash (asset TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS activity (at REAL, visitor TEXT, name TEXT, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS filetime (asset TEXT PRIMARY KEY, at REAL);
 CREATE TABLE IF NOT EXISTS progress (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -109,6 +110,19 @@ def search(engine: str, embedding: list, max_distance: float) -> dict:
         return {}
     near = np.nonzero(1 - matrix @ (query / max(np.linalg.norm(query), 1e-9)) <= max_distance)[0]
     return {info[i][0]: (info[i][1], info[i][2]) for i in near}
+
+
+def save_file_times(times: list) -> None:
+    db = connect()
+    try:
+        with db:
+            db.executemany("INSERT OR REPLACE INTO filetime VALUES (?,?)", times)
+    finally:
+        db.close()
+
+
+def file_times() -> dict:
+    return dict(run("SELECT asset, at FROM filetime"))
 
 
 def hashes(assets: list) -> dict:

@@ -125,4 +125,6 @@ models were trained on; this is not legal advice.
 ## Two functions in one folder
 
 On your page, under **Split an event by time**, pick the event, choose the time the second function starts and
-name both parts. It uses the time each file was taken, so check that the camera clocks were right.
+name both parts. It uses the time each file was taken, so check that the camera clocks were right. If a video
+camera recorded wrong times but the files show the right "Modified" time, add `"fileTime": 5.5` (your UTC offset)
+to that split in the app's settings.
