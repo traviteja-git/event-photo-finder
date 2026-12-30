@@ -40,6 +40,9 @@
     <input id="threshold" type="range" min="0.2" max="0.8" step="0.01">
     <div class="muted">Lower = stricter. Move left if guests see strangers, right if they miss their own photos.</div>
 
+    <label for="cinematic">Cinematic videos: file names starting with (followed by a number)</label>
+    <input id="cinematic" maxlength="20" placeholder="for example C, for C0001.MP4. Leave empty for one video list.">
+
     <h2>Folders and events</h2>
     <p class="muted">Leave a box empty to keep the folder as it is. Type an event's folder name to move files under
       that event, or <b>hide</b> to keep them out of the gallery. Nothing on your drive changes.</p>
@@ -93,7 +96,7 @@ const guest = a => a.name ? `${a.name} (${a.visitor})` : `Guest ${a.visitor}`;
 
 async function setup() {
   const s = await get('api/setup');
-  $('gallery').value = s.gallery; $('passcode').value = s.passcode;
+  $('gallery').value = s.gallery; $('passcode').value = s.passcode; $('cinematic').value = s.cinematic;
   $('threshold').value = s.threshold; $('shown').textContent = s.threshold;
   $('events').replaceChildren(...[...new Set([...s.folders.map(f => f.now), 'hide', 'Others'])].map(v => new Option(v)));
   $('folders').replaceChildren(...s.folders.map(f => {
@@ -151,7 +154,7 @@ $('form').onsubmit = async e => {
   const folders = Object.fromEntries([...document.querySelectorAll('#folders input')].map(i => [i.dataset.folder, i.value]));
   try {
     await send('api/setup', { gallery: $('gallery').value, passcode: $('passcode').value,
-      threshold: $('threshold').value, folders });
+      threshold: $('threshold').value, folders, cinematic: $('cinematic').value });
     await setup();
     $('message').textContent = 'Saved. Guests see the change on their next selfie.';
   } catch (err) { $('message').textContent = err.message; }

@@ -81,6 +81,7 @@ def setup():
         "passcode": saved.get("passcode") or os.getenv("GUEST_PASSCODE", ""),
         "threshold": faces.threshold(float(os.getenv("MATCH_THRESHOLD", "0.5"))),
         "folders": folders,
+        "cinematic": saved.get("cinematic", ""),
     }
 
 
@@ -105,10 +106,14 @@ def save(values: dict):  # JSON only, so another website cannot post it without 
         saved["passcode"] = passcode
     default = engine.default_distance() if engine.NAME == "opencv" else float(os.getenv("MATCH_THRESHOLD", "0.5"))
     # Keep the other model's strictness; store this one only if it differs from the default.
-    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k in ("splits", "first", "videos_only")}
+    saved |= {k: v for k, v in store.settings().items() if k.startswith("threshold_") or k in ("splits", "first", "videos_only", "cinematic")}
     saved.pop(f"threshold_{engine.NAME}", None)
     if abs(threshold - default) > 0.001:
         saved[f"threshold_{engine.NAME}"] = threshold
+    if "cinematic" in values:
+        saved.pop("cinematic", None)
+        if str(values["cinematic"]).strip():
+            saved["cinematic"] = str(values["cinematic"]).strip()[:20]
     store.save_settings(saved)
     return {"ok": True}
 

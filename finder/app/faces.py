@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -117,6 +118,12 @@ def split_event(event: str, taken: datetime | None, video: bool, filed: float | 
     return rule["before"] if clock < datetime.fromisoformat(rule["at"]) else rule["after"]
 
 
+def is_cinematic(name: str, video: bool) -> bool:
+    """With the `cinematic` setting "C", videos named C0001.MP4, C1921.MP4 … are listed separately."""
+    prefix = store.settings().get("cinematic")
+    return bool(video and prefix and re.match(re.escape(prefix) + r"\d", name, re.IGNORECASE))
+
+
 class SelfieError(Exception):
     pass
 
@@ -167,7 +174,7 @@ def find_assets(embedding: str | None, threshold: float, albums: list[str]) -> l
     filed = store.file_times()
     found = [
         {"id": i, "video": kind == "VIDEO", "name": name, "event": split_event(event_of(path), taken, kind == "VIDEO", filed.get(i)),
-         "time": taken.timestamp() if taken else 0, "score": scores.get(i, 0), "hash": hashed.get(i)}
+         "cine": is_cinematic(name, kind == "VIDEO"), "time": taken.timestamp() if taken else 0, "score": scores.get(i, 0), "hash": hashed.get(i)}
         for i, kind, name, path, taken in rows
     ]
     return [a for a in found if a["event"].lower() != "hide"]  # hidden folders never reach a guest

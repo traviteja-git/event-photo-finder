@@ -54,7 +54,10 @@
   @media (min-width: 640px) { #grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin-inline: 0; } }
   figure { margin: 0; }
   figure img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #8882; }
-  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px; }
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 4px; }
+  #kinds.three { width: 100%; border-radius: 16px; }
+  #kinds.three button { flex: 1; min-width: 0; padding: 4px 2px; white-space: pre-line; line-height: 1.25; border-radius: 14px;
+    font-size: .8rem; }
   #kinds { display: flex; border: 1px solid #8886; border-radius: 99px; padding: 2px; }
   #kinds button { width: auto; margin: 0; padding: 6px 12px; border-radius: 99px; background: transparent; color: inherit;
     font-size: .9rem; font-weight: 400; }
@@ -186,7 +189,7 @@ const TE = {
     'మీ సెల్ఫీ వెతకడానికి మాత్రమే, సేవ్ చేయము. మీ ముఖం మాత్రమే వాడండి. ఎవరు వెతికారు, ఏం డౌన్‌లోడ్ చేశారు అనేది హోస్ట్ చూడగలరు.',
   'Tap a picture to view and download it.': 'చూడటానికి, డౌన్‌లోడ్ చేయడానికి ఫోటోపై నొక్కండి.',
   'Load more': 'ఇంకా చూపించు', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Close': 'మూసేయి', 'Select': 'ఎంచుకో',
-  'All': 'అన్నీ', 'Photos': 'ఫోటోలు', 'Videos': 'వీడియోలు', '⭐ Best first': '⭐ మంచివి ముందు', '🕒 By time': '🕒 సమయం ప్రకారం',
+  'All': 'అన్నీ', 'Photos': 'ఫోటోలు', 'Videos': 'వీడియోలు', 'Cinematic': 'సినిమాటిక్', '⭐ Best first': '⭐ మంచివి ముందు', '🕒 By time': '🕒 సమయం ప్రకారం',
   'Similar shots hidden': 'ఒకేలాంటివి దాచాం', 'Showing similar shots': 'ఒకేలాంటివి చూపిస్తున్నాం',
   'Looking for you… this can take a few seconds.': 'మిమ్మల్ని వెతుకుతున్నాం… కొన్ని సెకన్లు పట్టవచ్చు.',
   'No matches yet. Try again, facing the camera in good light.': 'ఫోటోలు దొరకలేదు. మంచి వెలుతురులో మళ్ళీ ప్రయత్నించండి.',
@@ -242,7 +245,7 @@ $('lang').onclick = () => {
   translate();
   say('');
   if (!$('results').hidden) {
-    const p = sum(events, 'photos'), v = sum(events, 'videos');
+    const p = sum(events, 'photos'), v = sum(events, 'videos') + sum(events, 'cinematic');
     $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: p.toLocaleString(), v: v.toLocaleString() });
     show().catch(err => say(err.message, true));
   }
@@ -269,12 +272,13 @@ $('enter').addEventListener('submit', async e => {
   } catch (err) { say(err.message, true); }
 });
 
-let events = [], partSize = 200, chosen = null, video = false, view = 0, order = 'best', similar = false;
+let events = [], partSize = 200, chosen = null, video = false, cine = false, view = 0, order = 'best', similar = false;
 
 async function present(data) {
   events = data.events; partSize = data.zipPartSize ?? partSize; chosen = null;
-  const photos = sum(events, 'photos'), videos = sum(events, 'videos');
+  const photos = sum(events, 'photos'), videos = sum(events, 'videos') + sum(events, 'cinematic');
   video = !photos && videos > 0;
+  cine = video && !sum(events, 'videos');
   const found = photos + videos > 0;
   $('results').hidden = !found;
   $('finder').classList.toggle('done', found);
@@ -319,7 +323,7 @@ fetch('api/results').then(async res => {
   if (data.events.length) await present(data);
 }).catch(() => {});
 
-const sum = (list, key) => list.reduce((n, item) => n + item[key], 0);
+const sum = (list, key) => list.reduce((n, item) => n + (item[key] || 0), 0);
 
 // "04_1_Pelli Koduku" is shown as "Pelli Koduku". The numbers still decide the order of the tabs.
 const label = folder => {
@@ -345,6 +349,7 @@ function params(extra) {
   if (chosen !== null) p.set('event', chosen);
   p.set('order', order);
   p.set('similar', similar);
+  p.set('cinematic', cine);
   return p;
 }
 
@@ -354,9 +359,16 @@ async function show() {
   $('events').replaceChildren(
     chip(t('All'), chosen === null, () => { chosen = null; }),
     ...events.map(e => chip(label(e.name), chosen === e.name, () => { chosen = e.name; })));
+  const cinematic = sum(scope, 'cinematic');
+  if (!cinematic) cine = false;
+  // With cinematic videos there are three lists, so each button carries its name.
+  const button = (icon, name, count, pressed, pick) => cinematic
+    ? chip(`${icon} ${count.toLocaleString()}\n${t(name)}`, pressed, pick) : kind(icon, name, count, pressed, pick);
+  $('kinds').classList.toggle('three', cinematic > 0);
   $('kinds').replaceChildren(
-    kind('📷', 'Photos', sum(scope, 'photos'), !video, () => { video = false; }),
-    kind('🎬', 'Videos', sum(scope, 'videos'), video, () => { video = true; }));
+    button('📷', 'Photos', sum(scope, 'photos'), !video, () => { video = cine = false; }),
+    button('🎬', 'Videos', sum(scope, 'videos'), video && !cine, () => { video = true; cine = false; }),
+    ...(cinematic ? [button('🎞️', 'Cinematic', cinematic, video && cine, () => { video = cine = true; })] : []));
 
   stopSelecting();
   $('select').hidden = video || !canSave;

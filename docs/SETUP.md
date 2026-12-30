@@ -108,6 +108,9 @@ folder itself still means editing `PHOTOS_PATH` in `.env` and running `./setup.s
 
 Camera preview pictures (the `THMBNL` folders video cameras create) are left out automatically.
 
+**Cinematic clips:** if one camera's files follow a pattern (`C0001.MP4`, `C0002.MP4` …), enter `C` under
+"Cinematic videos" on your page. Guests then get Photos, Videos and Cinematic in each event.
+
 ## Looking inside videos
 
 The `indexer` service takes about one frame every few seconds from each video and records the faces it sees.

@@ -287,6 +287,25 @@ def test_videos_can_be_split_by_the_file_time():
     store.SETTINGS.unlink()
 
 
+def test_cinematic_videos_get_their_own_list(client, monkeypatch):
+    store.save_settings({"cinematic": "C"})
+    assert faces.is_cinematic("C1921.MP4", True) and not faces.is_cinematic("FX30004.MP4", True)
+    assert not faces.is_cinematic("Cousins.MP4", True) and not faces.is_cinematic("C1921.JPG", False)
+    monkeypatch.setattr(faces, "find_assets", lambda *_: [
+        {"id": n, "video": True, "cine": faces.is_cinematic(n, True), "name": n, "event": "E"} for n in ("C1.MP4", "FX3.MP4")])
+    enter(client)
+    assert selfie(client).json()["events"] == [{"name": "E", "photos": 0, "videos": 1, "cinematic": 1}]
+    assert [a["id"] for a in listing(client, video=True)["assets"]] == ["FX3.MP4"]
+    assert [a["id"] for a in listing(client, video=True, cinematic=True)["assets"]] == ["C1.MP4"]
+    owner = TestClient(admin.app, base_url="http://localhost:8081")
+    keep = {"gallery": "G", "passcode": "testpass123", "threshold": 0.5, "folders": {}}
+    assert owner.post("/api/setup", json=keep).status_code == 200
+    assert store.settings()["cinematic"] == "C"
+    assert owner.post("/api/setup", json=keep | {"cinematic": ""}).status_code == 200
+    assert "cinematic" not in store.settings()
+    store.SETTINGS.unlink()
+
+
 def test_owner_page_is_for_this_computer_only():
     assert TestClient(admin.app, base_url="http://evil.example").get("/api/setup").status_code == 403
     assert TestClient(main.app).get("/api/setup").status_code == 404

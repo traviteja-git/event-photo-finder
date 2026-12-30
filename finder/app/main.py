@@ -139,7 +139,10 @@ def summary(found) -> dict:
     events: dict[str, dict] = {}
     for a in found:
         row = events.setdefault(a["event"], {"name": a["event"], "photos": 0, "videos": 0})
-        row["videos" if a["video"] else "photos"] += 1
+        if a.get("cine"):
+            row["cinematic"] = row.get("cinematic", 0) + 1
+        else:
+            row["videos" if a["video"] else "photos"] += 1
     return {"events": sorted(events.values(), key=lambda e: e["name"].lower()), "zipPartSize": ZIP_PART_SIZE}
 
 
@@ -159,11 +162,13 @@ def stacks(photos: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def selection(sid: str | None, event: str | None, video: bool, order: str = "best", similar: bool = False):
+def selection(sid: str | None, event: str | None, video: bool, order: str = "best", similar: bool = False,
+              cinematic: bool = False):
     """This guest's matched files of one kind. Returns (files to show, how many similar shots are hidden)."""
     chosen = [
         a for a in session(sid)["assets"].values()
         if a["video"] == video and (event is None or a["event"] == event)
+        and (not video or a.get("cine", False) == cinematic)
     ]
     shown = chosen
     if not video and not similar:
@@ -182,8 +187,8 @@ def results(sid: str | None = Cookie(None)):
 
 @app.get("/api/assets")
 def assets(event: str | None = None, video: bool = False, offset: int = 0, order: str = "best",
-           similar: bool = False, sid: str | None = Cookie(None)):
-    chosen, hidden = selection(sid, event, video, order, similar)
+           similar: bool = False, cinematic: bool = False, sid: str | None = Cookie(None)):
+    chosen, hidden = selection(sid, event, video, order, similar, cinematic)
     start = max(offset, 0)
     page = [{k: a[k] for k in ("id", "video", "name", "event")} for a in chosen[start : start + PAGE_SIZE]]
     return {"total": len(chosen), "hidden": hidden, "assets": page}
