@@ -95,6 +95,18 @@
   dialog[open] { display: flex; flex-direction: column; gap: 12px; }
   #stage { flex: 1; min-height: 0; display: grid; place-items: center; }
   #stage > * { max-width: 100%; max-height: 100%; min-height: 0; }
+  #stage:focus { outline: none; }
+  #stage > img { width: 100%; height: 100%; object-fit: contain; }
+  dialog .top { display: flex; justify-content: space-between; align-items: center; }
+  #position { font-size: .9rem; opacity: .8; }
+  #close { width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 99px; background: #fff2; font-size: 1.1rem; }
+  /* On a wide screen the arrows sit beside the picture. */
+  @media (min-width: 900px) and (pointer: fine) {
+    dialog nav #prev, dialog nav #next { position: fixed; top: calc(50% - 26px); width: 52px; height: 52px; padding: 0; border-radius: 99px;
+      background: #fff2; font-size: 1.8rem; line-height: 1; }
+    dialog nav #prev { left: 16px; }
+    dialog nav #next { right: 16px; }
+  }
   dialog nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
   dialog nav button, dialog nav .button { width: auto; margin: 0; padding: 10px 16px; }
   [hidden] { display: none !important; }
@@ -164,13 +176,16 @@
   </div>
 
   <dialog id="viewer" aria-label="Viewer">
-    <div id="stage"></div>
+    <div class="top">
+      <span id="position"></span>
+      <button id="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="stage" tabindex="-1" autofocus></div>
     <nav>
       <button id="prev" type="button" aria-label="Previous">‹</button>
       <a id="save" class="button" data-t="Download">Download</a>
       <button id="tophone" type="button" hidden>Save to phone</button>
       <button id="next" type="button" aria-label="Next">›</button>
-      <button id="close" type="button" data-t="Close">Close</button>
     </nav>
   </dialog>
 
@@ -188,7 +203,7 @@ const TE = {
   'Your selfie is used only to search and is not saved. Please use only your own face. The host can see searches and downloads.':
     'మీ సెల్ఫీ వెతకడానికి మాత్రమే, సేవ్ చేయము. మీ ముఖం మాత్రమే వాడండి. ఎవరు వెతికారు, ఏం డౌన్‌లోడ్ చేశారు అనేది హోస్ట్ చూడగలరు.',
   'Tap a picture to view and download it.': 'చూడటానికి, డౌన్‌లోడ్ చేయడానికి ఫోటోపై నొక్కండి.',
-  'Load more': 'ఇంకా చూపించు', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Close': 'మూసేయి', 'Select': 'ఎంచుకో',
+  'Load more': 'ఇంకా చూపించు', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Select': 'ఎంచుకో',
   'All': 'అన్నీ', 'Photos': 'ఫోటోలు', 'Videos': 'వీడియోలు', 'Cinematic': 'సినిమాటిక్', '⭐ Best first': '⭐ మంచివి ముందు', '🕒 By time': '🕒 సమయం ప్రకారం',
   'Similar shots hidden': 'ఒకేలాంటివి దాచాం', 'Showing similar shots': 'ఒకేలాంటివి చూపిస్తున్నాం',
   'Looking for you… this can take a few seconds.': 'మిమ్మల్ని వెతుకుతున్నాం… కొన్ని సెకన్లు పట్టవచ్చు.',
@@ -321,7 +336,7 @@ fetch('api/results').then(async res => {
   const data = await res.json();
   screen(true);
   if (data.events.length) await present(data);
-}).catch(() => {});
+}).catch(() => { $('more').disabled = false; });
 
 const sum = (list, key) => list.reduce((n, item) => n + (item[key] || 0), 0);
 
@@ -391,6 +406,7 @@ async function loadMore() {
   if (!res.ok) throw new Error('Could not load more. Please try again.');
   const { total, hidden, assets } = await res.json();
   if (mine !== view) return;
+  found = total;
   if (!$('grid').childElementCount) tools(total, hidden);
   $('grid').append(...assets.map(card));
   $('more').hidden = $('grid').childElementCount >= total;
@@ -499,6 +515,7 @@ $('savepicked').onclick = async () => {
 };
 
 let shown = null;  // the card open in the viewer
+let found = 0;  // how many the current list holds, loaded or not
 let pending = null;  // a fetched photo waiting for one more tap
 
 function open_(fig) {
@@ -513,8 +530,12 @@ function open_(fig) {
     media.onerror = () => { media.replaceWith(Object.assign(document.createElement('p'),
       { textContent: t('This phone cannot play this video. Download it instead.') })); };
   } else {
+    // The small picture is already on the phone, so show it at once and swap in the sharp one when it arrives.
     media = document.createElement('img');
-    media.src = `media/${a.id}/preview`; media.alt = a.name;
+    media.src = `media/${a.id}/thumb`; media.alt = a.name;
+    const sharp = new Image();
+    sharp.onload = () => { media.src = sharp.src; };
+    sharp.src = `media/${a.id}/preview`;
   }
   clearStage();
   $('stage').append(media);
@@ -528,6 +549,15 @@ function open_(fig) {
   $('prev').disabled = !fig.previousElementSibling;
   $('next').disabled = !fig.nextElementSibling;
   if (!$('viewer').open) $('viewer').showModal();
+  const index = [...$('grid').children].indexOf(fig);
+  $('position').textContent = `${(index + 1).toLocaleString()} / ${Math.max(found, index + 1).toLocaleString()}`;
+  for (const near of [fig.nextElementSibling, fig.previousElementSibling]) {
+    if (near && !near.asset.video) new Image().src = `media/${near.asset.id}/preview`;
+  }
+  // Fetch the next page before the guest reaches the end of this one.
+  if (!fig.nextElementSibling?.nextElementSibling && !$('more').hidden && !$('more').disabled) {
+    loadMore().then(() => { if (shown === fig) $('next').disabled = !fig.nextElementSibling; }).catch(() => {});
+  }
 }
 
 // Removing a video element does not stop its download, so unload it first.
@@ -552,9 +582,12 @@ $('stage').addEventListener('touchend', e => {
   if (!from) return;
   const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0);
-  // Fetch the next page before the guest reaches the end of this one.
-  if (!shown.nextElementSibling?.nextElementSibling && !$('more').hidden && !$('more').disabled) $('more').click();
 }, { passive: true });
+$('viewer').addEventListener('keydown', e => {
+  if (e.target.tagName === 'VIDEO') return;  // the arrows seek inside a video
+  if (e.key === 'ArrowLeft') step(false);
+  if (e.key === 'ArrowRight') step(true);
+});
 
 $('tophone').onclick = async () => {
   const fig = shown, button = $('tophone');
