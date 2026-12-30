@@ -54,6 +54,13 @@ case "${1:-}" in
       | sed -n 's/.*"IMAGE":{"done":\([0-9]*\),"total":\([0-9]*\)},"VIDEO":{"done":\([0-9]*\),"total":\([0-9]*\)}.*/photos \1 of \2, videos \3 of \4/p')"
     echo "  Your page:   http://localhost:8081"
     exit $FAILED ;;
+  smooth)   # small viewing copies so videos play without buffering
+    echo "Free space on this computer: $(df -h data/library | awk 'NR==2 {print $4}')"
+    shift
+    if docker compose exec -e ADMIN_EMAIL="$(get ADMIN_EMAIL)" -e ADMIN_PASSWORD="$(get ADMIN_PASSWORD)" \
+        admin python -m app.smooth "$@"; then
+      grep -q '^VIDEO_COPIES=' .env || echo 'VIDEO_COPIES=720' >> .env
+    fi ;;
   logs) docker compose logs --tail 50 -f finder indexer ;;
-  *) echo "Usage: ./photos.sh start | stop | status | logs"; exit 1 ;;
+  *) echo "Usage: ./photos.sh start | stop | status | smooth | logs"; exit 1 ;;
 esac

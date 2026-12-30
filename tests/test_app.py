@@ -29,7 +29,7 @@ os.environ.update(
 from fastapi.responses import PlainTextResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import admin, bootstrap, engine, faces, indexer, main, store  # noqa: E402
+from app import admin, bootstrap, engine, faces, indexer, main, smooth, store  # noqa: E402
 
 ALICE, BOB = [1.0] + [0.0] * 511, [0.0, 1.0] + [0.0] * 510
 IDS = {name: str(uuid.uuid4()) for name in ("alice", "alice_side", "bob", "video", "hidden", "trashed")}
@@ -63,6 +63,7 @@ def database():
         db.execute('CREATE TABLE face_search ("faceId" uuid, embedding vector(512))')
         db.execute('CREATE TABLE album (id uuid, "albumName" text, "deletedAt" timestamptz)')
         db.execute('CREATE TABLE album_asset ("albumId" uuid, "assetId" uuid)')
+        db.execute('CREATE TABLE asset_file ("assetId" uuid, type text)')
         db.execute("CREATE TABLE secrets (x int)")
         group = uuid.uuid4()
         add(db, "alice", ALICE, group, path="/photos/01_Haldi /cam/IMG.jpg")
@@ -304,6 +305,24 @@ def test_cinematic_videos_get_their_own_list(client, monkeypatch):
     assert owner.post("/api/setup", json=keep | {"cinematic": ""}).status_code == 200
     assert "cinematic" not in store.settings()
     store.SETTINGS.unlink()
+
+
+def test_viewing_copies_cover_the_chosen_events_shortest_first():
+    long, short = str(uuid.uuid4()), str(uuid.uuid4())
+    with psycopg.connect(ADMIN, autocommit=True) as db:
+        db.execute("ALTER TABLE asset ADD COLUMN IF NOT EXISTS duration int")
+        for asset, ms in ((long, 600_000), (short, 5_000)):
+            db.execute(
+                'INSERT INTO asset (id, type, "originalFileName", "localDateTime", "originalPath", duration)'
+                " VALUES (%s, 'VIDEO', 'v.mp4', now(), '/photos/07_Party/v.mp4', %s)", (asset, ms))
+        db.execute("INSERT INTO asset_file VALUES (%s, 'encoded_video')", (long,))
+    try:
+        assert smooth.videos("party") == [(short, 5.0, False), (long, 600.0, True)]
+        assert smooth.videos("nothing like it") == []
+        assert smooth.seconds("0:01:05.000") == 65
+    finally:
+        with psycopg.connect(ADMIN, autocommit=True) as db:
+            db.execute("DELETE FROM asset WHERE id = ANY(%s)", ([long, short],))
 
 
 def test_owner_page_is_for_this_computer_only():

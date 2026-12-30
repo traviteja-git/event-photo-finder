@@ -112,6 +112,21 @@ Camera preview pictures (the `THMBNL` folders video cameras create) are left out
 **Cinematic clips:** if one camera's files follow a pattern (`C0001.MP4`, `C0002.MP4` …), enter `C` under
 "Cinematic videos" on your page. Guests then get Photos, Videos and Cinematic in each event.
 
+## Videos buffer or stutter
+
+Camera files are large, often several GB each. Make small 720p copies for watching; **Download** still gives the
+original:
+
+```bash
+./photos.sh smooth Sangeeth   # only events with this word in their name
+./photos.sh smooth            # every video
+```
+
+It shows how many there are and the most space they can take, then asks before starting. Copies are kept in
+`data/library` on this computer. Making them takes hours for a large library and slows face search meanwhile.
+Run the command again and answer `n` to see how many are
+ready. Videos that are already light never get a copy, so they stay counted as "without a copy".
+
 ## Looking inside videos
 
 The `indexer` service takes about one frame every few seconds from each video and records the faces it sees.

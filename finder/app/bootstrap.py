@@ -34,10 +34,19 @@ def login(client: httpx.Client, email: str, password: str) -> None:
     client.headers["Authorization"] = f"Bearer {res.json()['accessToken']}"
 
 
+def viewing_copies(cfg: dict) -> None:
+    """Make a 720p copy of any video that is too heavy to stream. See app.smooth."""
+    cfg["ffmpeg"].update(transcode="bitrate", maxBitrate="3000k", targetResolution="720", targetVideoCodec="h264",
+                         acceptedVideoCodecs=["h264"], preset="veryfast", crf=26)
+
+
 def tune(client: httpx.Client) -> None:
     """Skip the slow jobs a photo finder does not need."""
     cfg = client.get("/api/system-config").raise_for_status().json()
-    cfg["ffmpeg"]["transcode"] = "disabled"
+    if os.getenv("VIDEO_COPIES"):
+        viewing_copies(cfg)
+    else:
+        cfg["ffmpeg"]["transcode"] = "disabled"
     cfg["machineLearning"]["clip"]["enabled"] = False
     cfg["machineLearning"]["ocr"]["enabled"] = False
     cfg["machineLearning"]["duplicateDetection"]["enabled"] = False
@@ -81,7 +90,7 @@ def readonly_role(superuser_dsn: str, password: str) -> None:
         verb = sql.SQL("ALTER") if exists else sql.SQL("CREATE")
         db.execute(sql.SQL("{} ROLE finder LOGIN PASSWORD {}").format(verb, sql.Literal(password)))
         db.execute("GRANT USAGE ON SCHEMA public TO finder")
-        db.execute("GRANT SELECT ON asset, asset_face, face_search, album, album_asset TO finder")
+        db.execute("GRANT SELECT ON asset, asset_face, face_search, album, album_asset, asset_file TO finder")
 
 
 def main() -> None:

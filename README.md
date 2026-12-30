@@ -39,6 +39,7 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
 | Cinematic clips | Optional third list beside Photos and Videos, chosen by file name (for example `C0001.MP4`) |
 | Best first | Close-up and small-group shots come first, and burst shots are grouped |
 | Preview | Full screen, position counter, swipe on a phone, arrow keys on a computer |
+| Smooth playback | `./photos.sh smooth` makes small viewing copies of heavy videos |
 | Downloads | Single files, up to 10 at once to a phone, or ZIPs of up to 200 photos each |
 | Languages | English and Telugu |
 | Owner page | `http://localhost:8081`: name, passcode, events, progress, who searched and downloaded |
@@ -55,7 +56,7 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
   could search with it. Share the passcode only with invited people, and stop the app when you are done.
 - Matching is good, not perfect: side profiles, small faces and young children get missed, more so in videos.
 - Searching inside a large video library takes many hours, often more than a day. Photos are ready much sooner.
-- Videos play as the camera recorded them. Large 4K files may stutter, and some phones cannot play every format.
+- Large camera videos stutter over the internet until you make viewing copies with `./photos.sh smooth`.
 - Your computer must stay **on, awake and connected** to the drive while people use it.
 
 ## Documentation
