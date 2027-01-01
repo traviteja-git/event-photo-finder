@@ -325,6 +325,27 @@ def test_viewing_copies_cover_the_chosen_events_shortest_first():
             db.execute("DELETE FROM asset WHERE id = ANY(%s)", ([long, short],))
 
 
+def test_adding_a_person_only_narrows_my_results(client, monkeypatch):
+    def match(*ids):
+        return lambda *_: [{"id": i, "video": False, "name": i, "event": "E"} for i in ids]
+
+    enter(client)
+    picture = {"selfie": ("p.jpg", b"x", "image/jpeg")}
+    assert client.post("/api/together", files=picture).status_code == 409  # my own selfie comes first
+    monkeypatch.setattr(faces, "embed", lambda image: "x")
+    monkeypatch.setattr(faces, "find_assets", match("a", "b", "c"))
+    selfie(client)
+    monkeypatch.setattr(faces, "find_assets", match("b", "c", "theirs-alone"))
+    both = client.post("/api/together", files=picture).json()
+    assert both["together"] == 1 and both["events"][0]["photos"] == 2
+    assert sorted(a["id"] for a in listing(client)["assets"]) == ["b", "c"]
+    assert client.get("/media/theirs-alone/thumb").status_code == 404
+    monkeypatch.setattr(faces, "find_assets", match("nobody"))
+    assert client.post("/api/together", files=picture).status_code == 422  # results stay as they were
+    assert listing(client)["total"] == 2
+    assert client.delete("/api/together").json()["events"][0]["photos"] == 3
+
+
 def test_owner_page_is_for_this_computer_only():
     assert TestClient(admin.app, base_url="http://evil.example").get("/api/setup").status_code == 403
     assert TestClient(main.app).get("/api/setup").status_code == 404

@@ -129,13 +129,44 @@ def match(request: Request, selfie: UploadFile = File(), sid: str | None = Cooki
     except faces.SelfieError as err:
         note(sid, "search failed", str(err))
         raise HTTPException(422, str(err))
-    visitor["assets"] = {a["id"]: a for a in found}
+    visitor["assets"] = visitor["mine"] = {a["id"]: a for a in found}
+    visitor["together"] = 0
     videos = sum(a["video"] for a in found)
     note(sid, "searched", f"{len(found) - videos} photos, {videos} videos")
     return summary(found)
 
 
-def summary(found) -> dict:
+@app.post("/api/together")
+def together(request: Request, selfie: UploadFile = File(), sid: str | None = Cookie(None)):
+    """Keep only what also has this second person in it. It can narrow the guest's own results, never add to them."""
+    visitor = session(sid)
+    if not visitor["assets"]:
+        raise HTTPException(409, "Take your own selfie first.")
+    throttle(request, "selfie", 8)
+    image = selfie.file.read(MAX_SELFIE + 1)
+    if len(image) > MAX_SELFIE:
+        raise HTTPException(413, "That picture is too large.")
+    try:
+        found = faces.find_assets(faces.embed(image), faces.threshold(THRESHOLD), [])
+    except faces.SelfieError as err:
+        raise HTTPException(422, str(err))
+    both = {a["id"] for a in found} & visitor["assets"].keys()
+    if not both:
+        raise HTTPException(422, "No pictures with both of you. Try another photo of them.")
+    visitor["assets"] = {i: a for i, a in visitor["assets"].items() if i in both}
+    visitor["together"] += 1
+    note(sid, "searched together", f"{len(both)} files")
+    return summary(visitor["assets"].values(), visitor["together"])
+
+
+@app.delete("/api/together")
+def only_me(sid: str | None = Cookie(None)):
+    visitor = session(sid)
+    visitor["assets"], visitor["together"] = visitor.get("mine", {}), 0
+    return summary(visitor["assets"].values())
+
+
+def summary(found, people: int = 0) -> dict:
     events: dict[str, dict] = {}
     for a in found:
         row = events.setdefault(a["event"], {"name": a["event"], "photos": 0, "videos": 0})
@@ -143,7 +174,8 @@ def summary(found) -> dict:
             row["cinematic"] = row.get("cinematic", 0) + 1
         else:
             row["videos" if a["video"] else "photos"] += 1
-    return {"events": sorted(events.values(), key=lambda e: e["name"].lower()), "zipPartSize": ZIP_PART_SIZE}
+    return {"events": sorted(events.values(), key=lambda e: e["name"].lower()), "zipPartSize": ZIP_PART_SIZE,
+            "together": people}
 
 
 def stacks(photos: list[dict]) -> list[list[dict]]:
@@ -182,7 +214,8 @@ def selection(sid: str | None, event: str | None, video: bool, order: str = "bes
 @app.get("/api/results")
 def results(sid: str | None = Cookie(None)):
     """Lets a reloaded page pick up where the guest left off."""
-    return summary(session(sid)["assets"].values())
+    visitor = session(sid)
+    return summary(visitor["assets"].values(), visitor.get("together", 0))
 
 
 @app.get("/api/assets")

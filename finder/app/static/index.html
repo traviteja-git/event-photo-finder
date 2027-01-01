@@ -81,6 +81,8 @@
   #bar button { width: auto; margin: 0; padding: 10px 16px; }
   body.selecting { padding-bottom: 96px; }
   #stage { touch-action: pan-y pinch-zoom; }
+  #pair { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+  #pair .button, #pair button { width: auto; margin: 0; padding: 8px 16px; font-size: .95rem; }
   .filters { position: sticky; top: 0; z-index: 1; background: Canvas; margin: 0 -16px; padding: 8px 12px; }
   .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
   .chips button { flex: none; font-weight: 400; width: auto; margin: 0; padding: 6px 12px; font-size: .9rem; border-radius: 99px; background: transparent;
@@ -155,6 +157,11 @@
   <p id="status" role="status"></p>
 
   <section id="results" hidden>
+    <div id="pair">
+      <label class="button secondary"><input class="file" type="file" id="second" accept="image/*" aria-label="Add a person">
+        <span aria-hidden="true">👫 <span data-t="Add a person">Add a person</span></span></label>
+      <button id="onlyme" type="button" class="secondary" hidden></button>
+    </div>
     <div class="filters">
       <div id="events" class="chips" role="group" aria-label="Event"></div>
       <div class="toolbar">
@@ -203,7 +210,11 @@ const TE = {
   'Your selfie is used only to search and is not saved. Please use only your own face. The host can see searches and downloads.':
     'మీ సెల్ఫీ వెతకడానికి మాత్రమే, సేవ్ చేయము. మీ ముఖం మాత్రమే వాడండి. ఎవరు వెతికారు, ఏం డౌన్‌లోడ్ చేశారు అనేది హోస్ట్ చూడగలరు.',
   'Tap a picture to view and download it.': 'చూడటానికి, డౌన్‌లోడ్ చేయడానికి ఫోటోపై నొక్కండి.',
-  'Load more': 'ఇంకా చూపించు', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Select': 'ఎంచుకో',
+  'Load more': 'ఇంకా చూపించు',
+  'Add a person': 'ఇంకొకరిని చేర్చండి', '👫 Both of you: {p} photos · {v} videos': '👫 మీ ఇద్దరూ: {p} ఫోటోలు · {v} వీడియోలు', '👫 Together only ✕': '👫 ఇద్దరూ ఉన్నవి మాత్రమే ✕',
+  'Pick a clear photo of the other person, alone.': 'ఇంకొకరు ఒక్కరే స్పష్టంగా ఉన్న ఫోటో ఎంచుకోండి.',
+  'Looking for pictures with both of you…': 'మీ ఇద్దరూ ఉన్న ఫోటోలు వెతుకుతున్నాం…',
+  'No pictures with both of you. Try another photo of them.': 'మీ ఇద్దరూ ఉన్న ఫోటోలు దొరకలేదు. వారి వేరే ఫోటో ప్రయత్నించండి.', 'Cancel': 'రద్దు', 'Save': 'సేవ్', 'Download': 'డౌన్‌లోడ్', 'Select': 'ఎంచుకో',
   'All': 'అన్నీ', 'Photos': 'ఫోటోలు', 'Videos': 'వీడియోలు', 'Cinematic': 'సినిమాటిక్', '⭐ Best first': '⭐ మంచివి ముందు', '🕒 By time': '🕒 సమయం ప్రకారం',
   'Similar shots hidden': 'ఒకేలాంటివి దాచాం', 'Showing similar shots': 'ఒకేలాంటివి చూపిస్తున్నాం',
   'Looking for you… this can take a few seconds.': 'మిమ్మల్ని వెతుకుతున్నాం… కొన్ని సెకన్లు పట్టవచ్చు.',
@@ -261,7 +272,7 @@ $('lang').onclick = () => {
   say('');
   if (!$('results').hidden) {
     const p = sum(events, 'photos'), v = sum(events, 'videos') + sum(events, 'cinematic');
-    $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: p.toLocaleString(), v: v.toLocaleString() });
+    $('summary').textContent = t(data.together ? '👫 Both of you: {p} photos · {v} videos' : '🎉 Found you! {p} photos · {v} videos', { p: p.toLocaleString(), v: v.toLocaleString() });
     show().catch(err => say(err.message, true));
   }
 };
@@ -300,6 +311,8 @@ async function present(data) {
   if (found) {
     say('');
     $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: photos.toLocaleString(), v: videos.toLocaleString() });
+    $('onlyme').hidden = !data.together;
+    $('onlyme').textContent = t('👫 Together only ✕');
     await show();
   } else {
     say('No matches yet. Try again, facing the camera in good light.', true);
@@ -329,6 +342,26 @@ async function search(e) {
 }
 $('selfie').addEventListener('change', search);
 $('upload').addEventListener('change', search);
+
+// "Me and one more person": narrows the results to the pictures that have both faces.
+$('second').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const body = new FormData();
+  body.append('selfie', file);
+  say('Looking for pictures with both of you…');
+  try {
+    await present(await post('api/together', body));
+  } catch (err) {
+    say(err.message, true);
+  }
+});
+$('onlyme').onclick = async () => {
+  const res = await fetch('api/together', { method: 'DELETE' });
+  if (res.status === 401) screen(false);
+  if (res.ok) await present(await res.json());
+};
 
 // After a refresh, skip the passcode and show the last results if the visit is still open.
 fetch('api/results').then(async res => {

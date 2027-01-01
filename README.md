@@ -34,6 +34,7 @@ Full walkthrough for non-engineers: **[docs/SETUP.md](docs/SETUP.md)**
 | | |
 |---|---|
 | Selfie search | Guests see only the photos and videos their face matched |
+| Together | After your selfie, add one more person to see only the photos and videos with both of you |
 | Events | One tab for each top-level folder; map other folders to events, hide folders, or split one folder by time |
 | Videos | Finds faces inside videos, not only on the cover frame |
 | Cinematic clips | Optional third list beside Photos and Videos, chosen by file name (for example `C0001.MP4`) |
