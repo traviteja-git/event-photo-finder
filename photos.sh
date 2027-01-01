@@ -57,6 +57,7 @@ case "${1:-}" in
   smooth)   # small viewing copies so videos play without buffering
     echo "Free space on this computer: $(df -h data/library | awk 'NR==2 {print $4}')"
     shift
+    export DOCKER_CLI_HINTS=false   # "nothing to do" is not a Compose error
     if docker compose exec -e ADMIN_EMAIL="$(get ADMIN_EMAIL)" -e ADMIN_PASSWORD="$(get ADMIN_PASSWORD)" \
         admin python -m app.smooth "$@"; then
       grep -q '^VIDEO_COPIES=' .env || echo 'VIDEO_COPIES=720' >> .env
