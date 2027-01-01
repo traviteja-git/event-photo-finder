@@ -44,6 +44,8 @@ case "${1:-}" in
     for service in database immich-server immich-machine-learning finder admin indexer; do
       docker compose ps --status running --services 2>/dev/null | grep -qx "$service" && ok "$service" || bad "$service is not running"
     done
+    docker compose exec -T immich-server ls /photos >/dev/null 2>&1 && ok "Docker can read the drive" \
+      || bad "Docker cannot read the drive. Restart Docker Desktop, then run: ./photos.sh start"
     curl -fsS -m 10 http://localhost:8080/api/info >/dev/null 2>&1 && ok "Guest page answers" || bad "Guest page does not answer"
     URL="$(link || true)"
     echo "  Guest link:  ${URL:-not found}"

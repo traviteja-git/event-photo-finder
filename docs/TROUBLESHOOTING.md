@@ -1,5 +1,11 @@
 # Troubleshooting
 
+## Every photo disappeared, or "Bad file descriptor"
+
+Docker lost its connection to your drive, often after the drive was unplugged or the computer slept. Your files are
+not touched. Quit Docker Desktop, check that the drive opens, start Docker again and run `./photos.sh start`. The
+next scan brings the photos back; it can take a while for a large library.
+
 Start with `docker compose ps` and `docker compose logs <service>`.
 
 | Problem | Likely cause and fix |

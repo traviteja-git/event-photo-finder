@@ -82,6 +82,9 @@ mkdir -p data/library
 
 docker compose up -d --build --remove-orphans
 docker compose restart finder admin indexer   # re-read .env and event-map.txt
+# Scanning while Docker has lost the drive would hide every photo from the gallery.
+docker compose exec -T immich-server ls /photos >/dev/null 2>&1 \
+  || die "Docker cannot read your drive. Quit Docker Desktop, check the drive opens in Finder, open Docker and try again."
 docker compose run --rm --no-deps \
   -e ADMIN_EMAIL="$(get ADMIN_EMAIL)" -e ADMIN_PASSWORD="$(get ADMIN_PASSWORD)" \
   -e DB_PASSWORD="$(get DB_PASSWORD)" \
