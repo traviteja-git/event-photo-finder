@@ -265,6 +265,12 @@ function screen(signedIn) {
   if (!signedIn) $('results').hidden = true;
 }
 
+// The "Together only" button is showing exactly when the results are narrowed to two people.
+function headline(p, v) {
+  const text = $('onlyme').hidden ? '🎉 Found you! {p} photos · {v} videos' : '👫 Both of you: {p} photos · {v} videos';
+  $('summary').textContent = t(text, { p: p.toLocaleString(), v: v.toLocaleString() });
+}
+
 $('lang').onclick = () => {
   lang = lang === 'te' ? 'en' : 'te';
   try { localStorage.lang = lang; } catch {}
@@ -272,7 +278,7 @@ $('lang').onclick = () => {
   say('');
   if (!$('results').hidden) {
     const p = sum(events, 'photos'), v = sum(events, 'videos') + sum(events, 'cinematic');
-    $('summary').textContent = t(data.together ? '👫 Both of you: {p} photos · {v} videos' : '🎉 Found you! {p} photos · {v} videos', { p: p.toLocaleString(), v: v.toLocaleString() });
+    headline(p, v);
     show().catch(err => say(err.message, true));
   }
 };
@@ -310,8 +316,8 @@ async function present(data) {
   $('finder').classList.toggle('done', found);
   if (found) {
     say('');
-    $('summary').textContent = t('🎉 Found you! {p} photos · {v} videos', { p: photos.toLocaleString(), v: videos.toLocaleString() });
     $('onlyme').hidden = !data.together;
+    headline(photos, videos);
     $('onlyme').textContent = t('👫 Together only ✕');
     await show();
   } else {
