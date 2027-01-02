@@ -12,6 +12,7 @@ import tempfile
 import uuid
 import zipfile
 
+import httpx
 import psycopg
 import pytest
 
@@ -344,6 +345,28 @@ def test_adding_a_person_only_narrows_my_results(client, monkeypatch):
     assert client.post("/api/together", files=picture).status_code == 422  # results stay as they were
     assert listing(client)["total"] == 2
     assert client.delete("/api/together").json()["events"][0]["photos"] == 3
+
+
+def test_a_broken_download_can_resume(monkeypatch):
+    sent = {}
+
+    def upstream(request):
+        sent.update(request.headers)
+        return httpx.Response(206, content=b"rest", headers={
+            "content-range": "bytes 5-8/9", "accept-ranges": "bytes", "etag": 'W/"9"',
+            "last-modified": "Mon, 01 Dec 2025 10:00:00 GMT", "set-cookie": "private=1"})
+
+    real = httpx.Client
+    monkeypatch.setattr(main.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(upstream), **kw))
+    monkeypatch.setattr(main, "api_key", lambda: "k")
+
+    class Request:
+        headers = {"range": "bytes=5-", "if-range": "Mon, 01 Dec 2025 10:00:00 GMT", "cookie": "sid=x"}
+
+    res = main.proxy("/x", Request(), "C1.MP4")
+    assert sent["range"] == "bytes=5-" and sent["if-range"] and "cookie" not in sent
+    assert res.status_code == 206 and res.headers["last-modified"] and res.headers["etag"]
+    assert res.headers["content-range"] == "bytes 5-8/9" and "set-cookie" not in res.headers
 
 
 def test_owner_page_is_for_this_computer_only():

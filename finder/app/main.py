@@ -230,8 +230,8 @@ def assets(event: str | None = None, video: bool = False, offset: int = 0, order
 def proxy(path: str, request: Request, filename: str | None = None) -> StreamingResponse:
     """Stream one file from Immich, passing Range through so videos can seek."""
     headers = {"x-api-key": api_key()}
-    if "range" in request.headers:
-        headers["range"] = request.headers["range"]
+    # Range and If-Range let a browser carry on a broken download instead of starting again.
+    headers |= {k: request.headers[k] for k in ("range", "if-range") if k in request.headers}
     client = httpx.Client(base_url=IMMICH, timeout=None)
     upstream = client.send(client.build_request("GET", path, headers=headers), stream=True)
     if upstream.status_code >= 400:
@@ -246,7 +246,7 @@ def proxy(path: str, request: Request, filename: str | None = None) -> Streaming
             upstream.close()
             client.close()
 
-    keep = ("content-type", "content-length", "content-range", "accept-ranges")
+    keep = ("content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified")
     out = {k: v for k, v in upstream.headers.items() if k.lower() in keep}
     if filename:
         safe = "".join(c for c in filename if c.isascii() and (c.isalnum() or c in " ._-()")) or "file"
